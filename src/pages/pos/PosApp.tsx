@@ -24,10 +24,12 @@ import api, { getAuthSnapshot, getUser, isCurrentSession } from '../../api/clien
 import { useAuth } from '../../store/auth'
 import { useAccountSets } from '../../hooks/account-sets'
 import { CapabilityStatus } from '../../components/CapabilityGate'
+import { useFetch } from '../../components/ui'
 import {
   Search, ShoppingBag, Package, LogOut, ClipboardList, Warehouse,
   Upload, Plus, Minus, Trash2, User, Inbox,
-  ClipboardCheck, Banknote, PackageMinus
+  ClipboardCheck, Banknote, PackageMinus, ArrowRight, ArrowLeft, ArrowDown,
+  Utensils, Sparkles, Soup, Beef, Leaf, CupSoda, Droplets, ScanLine, Clock3, Check, type LucideIcon
 } from 'lucide-react'
 import { PAY_METHODS, ShiftCenter, CashDropPanel, StoreOps } from './ShiftPanels'
 import { ScopeBlocked, isBlocked, type FetchFailure } from '../../components/ScopeNotice'
@@ -36,6 +38,43 @@ import { selectPosActions } from '../../utils/pos-actions'
 
 /** 依赖 /pos/context（需要 pos.view）的页签；库存 / 要货 / 收货 / 缴款 / 订单各有自己的权限点与失败提示，不能被 context 的 403 一并挡掉 */
 const CTX_TABS: string[] = ['cash', 'shift', 'storeop']
+type PosTheme = 'food' | 'cosmetic' | 'default'
+type PosSkin = {
+  title: string; caption: string; catalog: string; basket: string; icon: LucideIcon; art: string | null
+  categories: ReadonlyArray<readonly [string, RegExp, LucideIcon]>
+}
+const POS_THEMES: Record<PosTheme, PosSkin> = {
+  food: {
+    title: '天意门店收银', caption: '连锁餐饮 · 门店工作台', catalog: '点单菜单', basket: '当前点单',
+    icon: Utensils, art: '/pos-art/restaurant-sign-in.jpg',
+    categories: [
+      ['米饭与面食', /米饭|面食|主食/, Utensils],
+      ['菜品与套餐', /菜品|套餐/, ShoppingBag],
+      ['锅底', /锅底|汤底/, Soup],
+      ['肉禽水产', /牛肉|猪肉|禽类|鱼类|虾蟹贝|肉类|水产/, Beef],
+      ['蔬菜豆蛋', /叶菜|根茎|菌菇|豆制|蛋制|蔬菜/, Leaf],
+      ['饮品', /饮品|饮料/, CupSoda]
+    ]
+  },
+  cosmetic: {
+    title: '丽人专柜收银', caption: '美妆零售 · 门店工作台', catalog: '专柜商品', basket: '当前交易',
+    icon: Sparkles, art: '/pos-art/beauty-sign-in.jpg',
+    categories: [
+      ['护肤', /精华|化妆水|面霜|眼部|面膜|护理|护肤|乳液/, Droplets],
+      ['彩妆', /唇|底妆|粉底|眼妆|彩妆/, Sparkles],
+      ['香氛', /香氛|香水/, Leaf],
+      ['洗护', /头发|头皮|洗护/, Droplets],
+      ['防晒', /防晒/, Sparkles]
+    ]
+  },
+  default: {
+    title: '门店收银 POS', caption: '伴圆 ERP', catalog: '门店商品', basket: '当前订单',
+    icon: ShoppingBag, art: null, categories: []
+  }
+}
+const posTheme = (industry?: string): PosTheme => industry === 'food' || industry === 'cosmetic' ? industry : 'default'
+const TAB_KEYS = ['cash', 'shift', 'drop', 'storeop', 'stock', 'requisition', 'receive', 'orders'] as const
+type TabKey = (typeof TAB_KEYS)[number]
 
 /** 门店 POS 收银：独立触屏界面，本地单 + 日结上传总部 */
 export default function PosApp() {
@@ -52,7 +91,10 @@ export default function PosApp() {
   // URL 只可选择服务端公开的账套；核验期间先不挂载旧账套的收银组件。
   const checkingRequestedAccount = hasSession && Boolean(requestedIndustry) && requestedIndustry !== authIndustry && !requestedAccountSet && (accountSetsLoading || Boolean(accountSetError))
   const switchingAccountSet = Boolean(requestedAccountSet && requestedAccountSet.code !== authIndustry)
-  const showLogin = !hasSession || switchingAccountSet
+  const showLogin = !hasSession || switchingAccountSet || sp.get('switch') === '1'
+  const theme = posTheme(showLogin ? selectedAccountSet?.code : authIndustry)
+  const skin = POS_THEMES[theme]
+  const Emblem = skin.icon
   const contextSession = useMemo(() => getAuthSnapshot(), [token, sessionRevision, authIndustry])
   const contextSessionRef = useRef<typeof contextSession | null>(null)
   contextSessionRef.current = showLogin || checkingRequestedAccount ? null : contextSession
@@ -69,14 +111,14 @@ export default function PosApp() {
   // 支持 /pos?tab=receive 直达指定页签（演示 / 分享链接）。
   // `close` 是老链接里的「日结上传」——批次 E 之后日结并入「交班核款」，
   // 这里保留别名做重定向，否则书签和截图脚本会打到一个空页签上。
-  const TAB_KEYS = ['cash', 'shift', 'drop', 'storeop', 'stock', 'requisition', 'receive', 'orders'] as const
-  type TabKey = (typeof TAB_KEYS)[number]
-  const initialTab = ((): TabKey => {
-    const t = sp.get('tab') || ''
-    if (t === 'close') return 'shift'
-    return (TAB_KEYS as readonly string[]).includes(t) ? (t as TabKey) : 'cash'
-  })()
-  const [tab, setTab] = useState<TabKey>(initialTab)
+  const requestedTab = sp.get('tab')
+  const tab: TabKey = requestedTab === 'close' ? 'shift' : TAB_KEYS.find(key => key === requestedTab) ?? 'cash'
+  const openTab = (key: TabKey) => setSp(previous => {
+    const next = new URLSearchParams(previous)
+    if (key === 'cash') next.delete('tab')
+    else next.set('tab', key)
+    return next
+  }, { replace: true })
 
   // 登录态
   const [u, setU] = useState('')
@@ -93,6 +135,7 @@ export default function PosApp() {
       setSp(previous => {
         const next = new URLSearchParams(previous)
         next.delete('industry')
+        next.delete('switch')
         return next
       }, { replace: true })
     } catch (e: any) {
@@ -109,7 +152,7 @@ export default function PosApp() {
   }, [contextSession, reloadContext, showLogin, checkingRequestedAccount])
 
   if (checkingRequestedAccount) {
-    return <div className="suite-pos suite-pos-login min-h-screen bg-paper flex items-center justify-center p-4"><div role="status" className="text-center text-sm text-ink-600">
+    return <div className="suite-pos suite-pos-login min-h-screen flex items-center justify-center p-4" data-pos-theme={posTheme(authIndustry)}><div role="status" className="text-center text-sm">
       <p>{accountSetError ? '暂时无法确认集团账套，请重新加载。' : '正在确认集团账套…'}</p>
       {accountSetError && <button type="button" className="btn mt-3" onClick={reloadAccountSets} disabled={accountSetsLoading || loginBusy}>重新加载</button>}
     </div></div>
@@ -117,70 +160,83 @@ export default function PosApp() {
 
   if (showLogin) {
     return (
-      <div className="suite-pos suite-pos-login min-h-screen bg-paper flex items-center justify-center p-4">
-        <div className="w-full max-w-sm bg-white rounded-xl border border-ink-300 p-6 shadow-sm">
-          <div className="flex items-center gap-2 mb-1">
-            <div className="w-8 h-8 rounded-lg bg-brand-700 text-white flex items-center justify-center font-medium">P</div>
-            <div className="text-[15px] font-medium text-ink-900 title-serif">门店收银 POS</div>
-          </div>
-          <p className="text-[12px] text-ink-600 mb-5">选择集团账套，使用门店账号登录</p>
-          <CapabilityStatus />
-          <form onSubmit={event => { event.preventDefault(); void login() }}>
-            <label className="block text-sm text-ink-700 mb-1" htmlFor="pos-account-set">集团账套</label>
-            <select id="pos-account-set" className="input mb-3" value={code} disabled={accountSetsLoading || loginBusy || Boolean(accountSetError) || !accountSets.length}
-              onChange={event => { select(event.target.value); setP(''); setLoginErr('') }} required>
-              {!accountSets.length && <option value="">{accountSetsLoading ? '正在加载集团账套…' : '暂无可用集团账套'}</option>}
-              {accountSets.map(accountSet => <option key={accountSet.code} value={accountSet.code}>{accountSet.accountSetName}</option>)}
-            </select>
-            {accountSetError && <div role="alert" className="mb-3 text-sm text-red-600">{typeof accountSetError === 'string' ? accountSetError : '暂时无法加载集团账套，请重试。'}<button type="button" className="link ml-2" onClick={reloadAccountSets} disabled={accountSetsLoading || loginBusy}>重新加载</button></div>}
-            <input className="input mb-2" aria-label="门店账号" autoComplete="username" placeholder="账号" value={u} onChange={(e) => setU(e.target.value)} autoFocus required />
-            <input className="input mb-3" aria-label="门店密码" autoComplete="current-password" type="password" placeholder="密码" value={p}
-              onChange={(e) => setP(e.target.value)} required />
-            {sessionNotice && <p role="status" className="mb-3 text-sm text-amber-700">{sessionNotice}</p>}
-            {switchingAccountSet && <p role="status" className="mb-3 text-sm text-ink-600">请登录所选集团账套，继续门店工作。</p>}
-            {loginErr && <div role="alert" className="text-[12px] text-red-500 mb-2">{loginErr}</div>}
-            <button type="submit" className="btn-primary w-full" disabled={!u || !p || !selectedAccountSet || accountSetsLoading || Boolean(accountSetError) || loginBusy} aria-busy={loginBusy || undefined}>{loginBusy ? '登录中…' : '登录'}</button>
-          </form>
-          <button type="button" className="btn-ghost w-full mt-2" onClick={() => nav('/login')}>总部管理后台入口</button>
+      <main className="suite-pos suite-pos-login" data-pos-theme={theme}>
+        <div className="pos-login-layout">
+          <aside className="pos-login-story" aria-label={skin.caption}>
+            {skin.art && <img className="pos-login-photo" src={skin.art} alt="" />}
+            <div className="pos-login-story-copy">
+              <span className="pos-login-emblem"><Emblem size={24} aria-hidden="true" /></span>
+              <h2>{skin.title}</h2>
+              <p>{skin.caption}</p>
+            </div>
+          </aside>
+          <section className="pos-login-panel">
+            <div className="pos-login-card">
+              <h1>{hasSession ? '切换账套' : '门店登录'}</h1>
+              <p className="pos-login-hint">选择账套后，使用门店账号继续。</p>
+              <CapabilityStatus />
+              <form className="pos-login-fields" onSubmit={event => { event.preventDefault(); void login() }}>
+                <label htmlFor="pos-account-set">集团账套</label>
+                <select id="pos-account-set" className="input" value={code} disabled={accountSetsLoading || loginBusy || Boolean(accountSetError) || !accountSets.length}
+                  onChange={event => { select(event.target.value); setP(''); setLoginErr('') }} required>
+                  {!accountSets.length && <option value="">{accountSetsLoading ? '正在加载集团账套…' : '暂无可用集团账套'}</option>}
+                  {accountSets.map(accountSet => <option key={accountSet.code} value={accountSet.code}>{accountSet.accountSetName}</option>)}
+                </select>
+                {accountSetError && <div role="alert" className="mb-3 text-sm text-red-600">{typeof accountSetError === 'string' ? accountSetError : '暂时无法加载集团账套，请重试。'}<button type="button" className="link ml-2" onClick={reloadAccountSets} disabled={accountSetsLoading || loginBusy}>重新加载</button></div>}
+                <label htmlFor="pos-user">门店账号</label>
+                <input id="pos-user" className="input" autoComplete="username" placeholder="账号" value={u} onChange={(e) => setU(e.target.value)} autoFocus required />
+                <label htmlFor="pos-password">门店密码</label>
+                <input id="pos-password" className="input" autoComplete="current-password" type="password" placeholder="密码" value={p}
+                  onChange={(e) => setP(e.target.value)} required />
+                {sessionNotice && <p role="status" className="mb-3 text-sm text-amber-700">{sessionNotice}</p>}
+                {loginErr && <div role="alert" className="text-[12px] text-red-500 mb-2">{loginErr}</div>}
+                <button type="submit" className="btn-primary w-full" disabled={!u || !p || !selectedAccountSet || accountSetsLoading || Boolean(accountSetError) || loginBusy} aria-busy={loginBusy || undefined}>{loginBusy ? '登录中…' : '登录'}</button>
+              </form>
+              <button type="button" className="pos-login-back" onClick={() => nav('/login')}><ArrowLeft size={15} />总部管理后台入口</button>
+            </div>
+          </section>
         </div>
-      </div>
+      </main>
     )
   }
 
   return (
-    <div className="suite-pos min-h-screen bg-paper flex flex-col">
-      {/* 顶栏 */}
-      <header className="h-13 bg-brand-800 text-white flex items-center justify-between px-3 py-2">
-        <div className="flex items-center gap-2 min-w-0">
-          <div className="w-7 h-7 rounded bg-white/15 flex items-center justify-center text-[12px] shrink-0">P</div>
-          <div className="min-w-0">
-            <div className="text-[13px] font-medium truncate">{ctx?.store?.name ? `${ctx.store.name} · 门店工作台` : '门店工作台'}</div>
-            <div className="text-[11px] text-white/60 truncate">
-              {[user?.accountSetName, user?.name, ctx?.warehouse?.name || '—'].filter(Boolean).join(' · ')}
-              {ctx?.shift ? ' · 营业中' : ' · 未开班'}
+    <div className="suite-pos flex flex-col" data-pos-theme={theme}>
+      <header className="pos-header">
+        <div className="pos-identity">
+          <span className="pos-emblem"><Emblem size={22} aria-hidden="true" /></span>
+          <div className="pos-context">
+            <h1>{ctx?.store?.name || skin.title}</h1>
+            <div className="pos-subtitle">
+              {[user?.accountSetName, user?.name, ctx?.warehouse?.name].filter(Boolean).join(' · ')}
             </div>
           </div>
         </div>
-        <div className="flex items-center gap-2">
-          <span className="text-[12px] text-white/70 tabular-nums">待上传 {ctx?.local_orders ?? 0} 单</span>
-          <button className="text-[12px] px-2 py-1 rounded bg-white/15 hover:bg-white/25"
-            onClick={() => nav('/login')}>后台</button>
-          <button className="text-white/70 px-1"
+        <div className="pos-header-tools">
+          {ctx && <span className="pos-shift-state" data-open={ctx.shift?.status === 'open'}><Clock3 size={14} aria-hidden="true" />{ctx.shift?.status === 'open' ? '营业中' : ctx.shift ? '待核款' : '未开班'}</span>}
+          {ctx && <span className="pos-pending">待上传 <strong>{ctx.local_orders ?? 0}</strong> 单</span>}
+          <button type="button" className="pos-header-button" onClick={() => setSp(previous => {
+            const next = new URLSearchParams(previous)
+            next.set('switch', '1')
+            return next
+          }, { replace: true })}>切换账套</button>
+          <button type="button" className="pos-header-button" onClick={() => nav('/login')}>后台</button>
+          <button type="button" className="pos-icon-button"
             aria-label="退出全部后台会话" onClick={() => { void logout() }}>
-            <LogOut size={15} />
+            <LogOut size={17} aria-hidden="true" />
           </button>
         </div>
       </header>
 
       {/* 内容区 */}
-      <div className="flex-1 overflow-hidden">
+      <div className="pos-workspace flex-1 overflow-hidden">
         {isBlocked(ctxFailure) && CTX_TABS.includes(tab) && (
           <div className="p-3">
             <ScopeBlocked failure={ctxFailure} onRetry={reloadContext} />
           </div>
         )}
         {!(isBlocked(ctxFailure) && CTX_TABS.includes(tab)) && <>
-        {tab === 'cash' && <Cashier ctx={ctx} onSynced={reloadContext} />}
+        {tab === 'cash' && <Cashier theme={theme} canOpenShift={Boolean(ctx && !ctx.shift)} onShift={() => openTab('shift')} onSynced={reloadContext} />}
         {tab === 'shift' && <ShiftCenter ctx={ctx} reloadCtx={reloadContext} />}
         {tab === 'drop' && <CashDropPanel />}
         {tab === 'storeop' && <StoreOps ctx={ctx} />}
@@ -193,7 +249,7 @@ export default function PosApp() {
 
       {/* 底部 Tab（触屏友好）。8 个页签在手机宽度下放不下 —— 横向可滚，
           而不是缩成谁也点不准的 4px 间隙。 */}
-      <nav aria-label="门店工作任务" className="bg-white border-t border-ink-300 flex shrink-0 overflow-x-auto">
+      <nav aria-label="门店工作任务" className="pos-nav">
         {([
           ['cash', '收银', ShoppingBag],
           ['shift', '交班核款', ClipboardCheck],
@@ -204,10 +260,9 @@ export default function PosApp() {
           ['receive', '门店收货', Inbox],
           ['orders', '本机单据', ClipboardList]
         ] as const).map(([k, label, Icon]) => (
-          <button type="button" key={k} aria-pressed={tab === k} onClick={() => setTab(k as any)}
-            className={`flex-1 min-w-[72px] py-2.5 flex flex-col items-center gap-0.5 text-[11px] whitespace-nowrap ${tab === k ? 'text-brand-700 font-medium' : 'text-slate-400'}`}>
-            <Icon size={18} />
-            {label}
+          <button type="button" key={k} aria-pressed={tab === k} onClick={() => openTab(k)}>
+            <Icon size={19} aria-hidden="true" />
+            <span className="pos-nav-caption">{label}</span>
           </button>
         ))}
       </nav>
@@ -215,175 +270,247 @@ export default function PosApp() {
   )
 }
 
-/** 收银台 */
-function Cashier({ ctx, onSynced }: { ctx: any; onSynced: () => void }) {
+type PosProduct = {
+  sku_id: number; sku_code: string; product_name: string; sku_name?: string; spec?: string
+  category_name?: string; brand_name?: string; unit?: string; price_retail: number; price_member?: number; store_stock?: number
+}
+type CartLine = PosProduct & { qty: number }
+type PosQuote = {
+  pay_amount: number; goods_amount?: number; member_discount?: number; member?: { level_name?: string }
+  promotion_discount?: number; points_discount?: number; points_used?: number; applied_codes?: string[]; over_discounted?: boolean
+}
+const posCurrency = new Intl.NumberFormat('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const money = (amount: number) => `¥${posCurrency.format(amount)}`
+
+function categoryOf(product: PosProduct, theme: PosTheme) {
+  const name = product.category_name?.trim() || '其他'
+  const group = POS_THEMES[theme].categories.find(([, match]) => match.test(name))
+  return { name: group?.[0] || name, icon: group?.[2] || Package }
+}
+
+function variantOf(product: PosProduct) {
+  const sku = product.sku_name || ''
+  const label = sku.startsWith(product.product_name) ? sku.slice(product.product_name.length).trim() : sku
+  return [label, product.spec && !label.includes(product.spec) ? product.spec : ''].filter(Boolean).join(' · ')
+}
+
+/** 收银台：商品、当前单和收款在同一个屏幕。 */
+function Cashier({ theme, canOpenShift, onShift, onSynced }: {
+  theme: PosTheme; canOpenShift: boolean; onShift: () => void; onSynced: () => void
+}) {
+  const skin = POS_THEMES[theme]
   const [kw, setKw] = useState('')
-  const [products, setProducts] = useState<any[]>([])
-  const [cart, setCart] = useState<any[]>([])
+  const [category, setCategory] = useState('')
+  const [cart, setCart] = useState<CartLine[]>([])
   const [member, setMember] = useState('')
   const [pay, setPay] = useState('wxpay')
   const [discount, setDiscount] = useState(0)
   const [busy, setBusy] = useState(false)
-  const [lastOrder, setLastOrder] = useState<any>(null)
+  const [submitError, setSubmitError] = useState('')
+  const [lastOrder, setLastOrder] = useState<{ doc_no?: string; pay_amount: number } | null>(null)
+  const [quote, setQuote] = useState<{ key: string; value?: PosQuote; error?: string } | null>(null)
+  const [quoteAttempt, retryQuote] = useState(0)
+  const checkoutRef = useRef<HTMLElement>(null)
+  const gridRef = useRef<HTMLDivElement>(null)
+  const orderInProgress = useRef(false)
+  const { data, loading, error, reload } = useFetch<PosProduct[]>('/pos/products', { kw })
+  const products = data ?? []
+  const productGroups = products.map(product => ({ product, group: categoryOf(product, theme) }))
+  const categories = [...new Map(productGroups.map(({ group }) => [group.name, group])).values()]
+  const selected = categories.some(item => item.name === category) ? category : ''
+  const visibleProducts = selected ? productGroups.filter(({ group }) => group.name === selected) : productGroups
 
-  const search = (q: string) => {
-    setKw(q)
-    api.get('/pos/products', { kw: q }).then((r: any) => setProducts(r.data || r)).catch(() => {})
+  const add = (product: PosProduct) => {
+    setSubmitError('')
+    setCart(lines => lines.some(line => line.sku_id === product.sku_id)
+      ? lines.map(line => line.sku_id === product.sku_id ? { ...line, qty: line.qty + 1 } : line)
+      : [...lines, { ...product, qty: 1 }])
   }
-  useEffect(() => { search('') }, [])
 
-  const add = (p: any) => {
-    const price = member && p.price_member ? p.price_member : p.price_retail
-    setCart((c) => {
-      const hit = c.find((x) => x.sku_id === p.sku_id)
-      if (hit) return c.map((x) => (x.sku_id === p.sku_id ? { ...x, qty: x.qty + 1, amount: (x.qty + 1) * price } : x))
-      return [...c, { sku_id: p.sku_id, sku_code: p.sku_code, name: `${p.product_name} ${p.sku_name}`, spec: p.spec, price, qty: 1, amount: price, store_stock: p.store_stock }]
-    })
-  }
-  const changeQty = (id: number, d: number) =>
-    setCart((c) => c.map((x) => (x.sku_id === id ? { ...x, qty: x.qty + d, amount: (x.qty + d) * x.price } : x)).filter((x) => x.qty > 0))
+  const changeQty = (id: number, change: number) => setCart(lines => (
+    lines.map(line => line.sku_id === id ? { ...line, qty: line.qty + change } : line).filter(line => line.qty > 0)
+  ))
+  const unitPrice = (product: PosProduct) => member && product.price_member ? product.price_member : product.price_retail
+  const totalQty = cart.reduce((sum, line) => sum + line.qty, 0)
+  const goodsAmount = cart.reduce((sum, line) => sum + line.qty * unitPrice(line), 0)
+  const itemsKey = JSON.stringify(cart.map(({ sku_id, qty }) => ({ sku_id, qty })))
+  const quoteKey = JSON.stringify([itemsKey, member, discount, quoteAttempt])
 
-  const totalQty = cart.reduce((s, x) => s + x.qty, 0)
-  const totalAmount = cart.reduce((s, x) => s + x.amount, 0)
-
-  // 应收**不由前端算**：向服务端要试算（与落单同一份算钱判据）——
-  // 会员等级折扣 / 活动 / 券 / 积分都在那儿推导。
-  const [q, setQ] = useState<any>(null)
-  const itemsKey = JSON.stringify(cart.map((x) => ({ sku_id: x.sku_id, qty: x.qty })))
   useEffect(() => {
-    if (!cart.length) { setQ(null); return }
-    api.post('/pos/quote', {
+    setQuote(null)
+    if (itemsKey === '[]') return
+    let active = true
+    const session = getAuthSnapshot()
+    void api.post('/pos/quote', {
       items: JSON.parse(itemsKey),
       member_phone: member || undefined,
-      discount_amount: Number(discount || 0)
-    }).then((r: any) => setQ(r.data || r)).catch(() => setQ(null))
-  }, [itemsKey, member, discount])
+      discount_amount: discount
+    }).then(result => {
+      if (active && isCurrentSession(session)) setQuote({ key: quoteKey, value: result.data as PosQuote })
+    }).catch(error => {
+      if (active && isCurrentSession(session)) setQuote({ key: quoteKey, error: error.message || '试算失败' })
+    })
+    return () => { active = false }
+  }, [itemsKey, member, discount, quoteKey])
 
-  const payAmount = q?.pay_amount ?? Math.max(0, totalAmount - Number(discount || 0))
+  const currentQuote = quote?.key === quoteKey ? quote : null
+  const amount = currentQuote?.value
+  const selectCategory = (name: string) => {
+    setCategory(name)
+    if (gridRef.current) gridRef.current.scrollTop = 0
+  }
+  const search = (value: string) => {
+    setKw(value)
+    selectCategory('')
+  }
 
   const submit = async () => {
-    if (!cart.length) return
+    if (!cart.length || !amount || orderInProgress.current) return
+    const session = getAuthSnapshot()
+    orderInProgress.current = true
     setBusy(true)
+    setSubmitError('')
     try {
-      const res: any = await api.post('/pos/orders', {
-        items: cart.map((x) => ({ sku_id: x.sku_id, qty: x.qty })),
+      const result = await api.post('/pos/orders', {
+        items: JSON.parse(itemsKey),
         member_phone: member || undefined,
         pay_method: pay,
-        // 手工让利（店长现场决定）与营销优惠并存；营销那部分由服务端推导并留痕
-        discount_amount: Number(discount || 0)
+        discount_amount: discount
       })
-      setLastOrder({ ...res.data, items: cart })
+      if (!isCurrentSession(session)) return
+      setLastOrder(result.data)
       setCart([])
       setDiscount(0)
       setMember('')
-      onSynced()
       search('')
-    } catch (e: any) {
-      alert(e.message || '开单失败')
+      if (!kw) void reload()
+      onSynced()
+    } catch (error: any) {
+      if (isCurrentSession(session)) setSubmitError(error.message || '收款失败，请重试。')
     } finally {
-      setBusy(false)
+      orderInProgress.current = false
+      if (isCurrentSession(session)) setBusy(false)
     }
   }
 
   return (
-    <div className="flex flex-col lg:flex-row h-full">
-      {/* 左：商品选择 */}
-      <div className="flex-1 flex flex-col min-w-0 border-r border-ink-300">
-        <div className="p-2.5 bg-white border-b border-ink-300">
-          <div className="relative">
-            <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-            <input className="input pl-9" placeholder="扫码或输入商品名称 / 条码 / 编码" value={kw}
-              onChange={(e) => search(e.target.value)} autoFocus />
+    <div className="pos-cashier">
+      <section className="pos-catalog" aria-labelledby="pos-catalog-title">
+        <div className="pos-catalog-heading">
+          <div>
+            <h2 id="pos-catalog-title">{skin.catalog}</h2>
+            <p>{loading ? '正在读取商品…' : `${visibleProducts.length} 个规格`}</p>
           </div>
-        </div>
-        <div className="flex-1 overflow-auto p-2.5 grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-2 content-start">
-          {products.map((p) => (
-            <button key={p.sku_id} onClick={() => add(p)}
-              className="bg-white border border-ink-300 rounded-lg p-2.5 text-left hover:border-brand-600 hover:shadow-sm transition">
-              <div className="text-[12px] font-medium text-ink-900 line-clamp-2 min-h-[32px]">{p.product_name}</div>
-              <div className="text-[11px] text-slate-400 truncate">{p.sku_name}</div>
-              <div className="flex items-end justify-between mt-1.5">
-                <span className="text-[14px] font-medium text-brand-700 tabular-nums">¥{p.price_retail}</span>
-                <span className="text-[10px] text-slate-400 tabular-nums">库存 {p.store_stock ?? 0}</span>
-              </div>
-            </button>
-          ))}
-          {!products.length && <div className="col-span-full text-center text-[12px] text-slate-400 py-10">未找到商品</div>}
-        </div>
-      </div>
-
-      {/* 右：购物车与结算 */}
-      <div className="w-full lg:w-[330px] xl:w-[380px] bg-white flex flex-col shrink-0 max-h-[50vh] lg:max-h-none">
-        <div className="px-3 py-2 border-b border-ink-300">
-          <div className="relative">
-            <User size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-            <input className="input pl-8 h-9" placeholder="会员手机号（可享会员价）" value={member}
-              onChange={(e) => setMember(e.target.value)} />
-          </div>
-        </div>
-        <div className="flex-1 overflow-auto">
-          {cart.length === 0 && <div className="text-center text-[12px] text-slate-400 py-10">点击左侧商品加入购物车</div>}
-          {cart.map((x) => (
-            <div key={x.sku_id} className="px-3 py-2 border-b border-ink-100 flex items-center gap-2">
-              <div className="flex-1 min-w-0">
-                <div className="text-[12px] text-ink-900 truncate">{x.name}</div>
-                <div className="text-[11px] text-slate-400 tabular-nums">¥{x.price} × {x.qty}</div>
-              </div>
-              <div className="flex items-center gap-1">
-                <button className="w-6 h-6 rounded border border-ink-300 flex items-center justify-center"
-                  onClick={() => changeQty(x.sku_id, -1)}><Minus size={12} /></button>
-                <span className="w-6 text-center text-[12px] tabular-nums">{x.qty}</span>
-                <button className="w-6 h-6 rounded border border-ink-300 flex items-center justify-center"
-                  onClick={() => changeQty(x.sku_id, 1)}><Plus size={12} /></button>
-                <button className="w-6 h-6 text-slate-300 hover:text-red-500"
-                  onClick={() => setCart((c) => c.filter((i) => i.sku_id !== x.sku_id))}><Trash2 size={13} /></button>
-              </div>
-            </div>
-          ))}
-        </div>
-        <div className="border-t border-ink-300 p-3">
-          <div className="flex items-center justify-between text-[12px] text-slate-500 mb-1.5">
-            <span>共 {totalQty} 件</span>
-            <span>合计 <b className="text-[15px] text-brand-700 tabular-nums">¥{totalAmount.toFixed(2)}</b></span>
-          </div>
-          {/* 优惠拆段显示：会员折扣 / 活动 / 积分 由服务端推导，手工让利是收银员当场输入的 */}
-          {q && (q.member_discount > 0 || q.promotion_discount > 0 || q.points_discount > 0) && (
-            <div className="text-[11px] text-brand-700 space-y-0.5 mb-1.5">
-              {q.member_discount > 0 && <div className="flex justify-between"><span>会员折扣{q.member?.level_name ? `（${q.member.level_name}）` : ''}</span><span className="tabular-nums">-¥{q.member_discount.toFixed(2)}</span></div>}
-              {q.promotion_discount > 0 && <div className="flex justify-between"><span>活动优惠{q.applied_codes?.length ? `（${q.applied_codes.join('、')}）` : ''}</span><span className="tabular-nums">-¥{q.promotion_discount.toFixed(2)}</span></div>}
-              {q.points_discount > 0 && <div className="flex justify-between"><span>积分抵现（{q.points_used} 分）</span><span className="tabular-nums">-¥{q.points_discount.toFixed(2)}</span></div>}
-            </div>
-          )}
-          <div className="flex items-center gap-2 mb-2">
-            <span className="text-[12px] text-slate-500">手工让利</span>
-            <input className="input h-8 w-24" type="number" value={discount || ''} placeholder="0"
-              onChange={(e) => setDiscount(Number(e.target.value))} />
-            <span className="text-[12px] text-slate-500 ml-auto">应收 <b className="text-brand-700 tabular-nums">¥{payAmount.toFixed(2)}</b></span>
-          </div>
-          {q?.over_discounted && (
-            <div className="text-[10px] text-amber-600 mb-1.5">手工让利已超过结算后应付，将按 ¥0 收取（差额会写进单据备注）</div>
-          )}
-          <div className="grid grid-cols-5 gap-1 mb-2">
-            {PAY_METHODS.map((m) => {
-              const Icon = m.icon
-              return (
-                <button key={m.key} onClick={() => setPay(m.key)}
-                  className={`py-1.5 rounded border text-[11px] flex flex-col items-center gap-0.5 ${pay === m.key ? 'border-brand-600 text-brand-700 bg-brand-50' : 'border-ink-300 text-slate-500'}`}>
-                  <Icon size={14} />{m.label}
-                </button>
-              )
-            })}
-          </div>
-          <button className="btn-primary w-full" disabled={!cart.length || busy} onClick={submit}>
-            {busy ? '提交中…' : `收款 ¥${payAmount.toFixed(2)}`}
+          <button type="button" className="pos-jump-cart" onClick={() => checkoutRef.current?.scrollIntoView({ block: 'start' })}>
+            <ShoppingBag size={16} aria-hidden="true" />{skin.basket}{totalQty > 0 && ` · ${totalQty}`}<ArrowDown size={14} aria-hidden="true" />
           </button>
-          {lastOrder && (
-            <div className="mt-2 p-2 bg-brand-50 border border-brand-600/20 rounded text-[11px] text-brand-700">
-              已开单 {lastOrder.doc_no} · ¥{lastOrder.pay_amount}（本机单，日结时上传总部）
-            </div>
-          )}
+          <label className="pos-search">
+            <ScanLine size={21} aria-hidden="true" />
+            <input className="input" aria-label="搜索或扫码" placeholder="扫码或输入商品名称 / 条码 / 编码"
+              value={kw} onChange={event => search(event.target.value)} autoFocus />
+            {kw && <button type="button" className="pos-clear-search" onClick={() => search('')}>清除</button>}
+          </label>
         </div>
-      </div>
+        <div className="pos-catalog-body">
+          <div className="pos-categories" role="group" aria-label="商品分类">
+            <button type="button" aria-pressed={!selected} onClick={() => selectCategory('')}>
+              <Package size={17} aria-hidden="true" />全部
+            </button>
+            {categories.map(({ name, icon: Icon }) => (
+              <button type="button" key={name} aria-pressed={selected === name} onClick={() => selectCategory(name)}>
+                <Icon size={17} aria-hidden="true" />{name}
+              </button>
+            ))}
+          </div>
+          <div className="pos-product-area" ref={gridRef} aria-busy={loading || undefined}>
+            {error ? <div className="pos-catalog-message" role="alert"><span>{error}</span><button type="button" className="btn" onClick={reload}>重新加载</button></div> :
+              loading ? <p className="pos-catalog-message" role="status">正在加载商品…</p> :
+                visibleProducts.length ? (
+                  <div className="pos-product-grid">
+                    {visibleProducts.map(({ product, group }) => {
+                      const Icon = group.icon
+                      return (
+                        <button type="button" className="pos-product" key={product.sku_id} disabled={busy} onClick={() => add(product)}>
+                          <span className="pos-product-meta"><Icon size={19} aria-hidden="true" /><span>{theme === 'cosmetic' ? product.brand_name || group.name : product.category_name || group.name}</span></span>
+                          <span className="pos-product-name">{product.product_name}</span>
+                          <span className="pos-product-spec">{variantOf(product) || product.sku_code}</span>
+                          <span className="pos-product-bottom">
+                            <span>
+                              <strong>{money(product.price_retail)}</strong>
+                              <span className="pos-product-stock">库存 {product.store_stock ?? 0}</span>
+                            </span>
+                            <span className="pos-add-mark"><Plus size={18} aria-hidden="true" /></span>
+                          </span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                ) : <div className="pos-catalog-message"><Search size={27} aria-hidden="true" /><span>未找到商品</span></div>}
+          </div>
+        </div>
+      </section>
+
+      <section className="pos-checkout" ref={checkoutRef} aria-labelledby="pos-basket-title">
+        <div className="pos-checkout-heading">
+          <div className="pos-basket-title">
+            <span className="pos-basket-icon"><ShoppingBag size={20} aria-hidden="true" /></span>
+            <h2 id="pos-basket-title">{skin.basket}</h2>
+            <span className="pos-basket-count">共 {totalQty} 件</span>
+          </div>
+          {canOpenShift && <button type="button" className="pos-open-shift" onClick={onShift}>去开班<ArrowRight size={15} aria-hidden="true" /></button>}
+        </div>
+        <label className="pos-member">
+          <User size={17} aria-hidden="true" />
+          <input className="input" aria-label="会员手机号" placeholder="会员手机号（可享会员价）" value={member} disabled={busy}
+            onChange={event => setMember(event.target.value)} />
+        </label>
+        <div className="pos-cart">
+          {cart.length === 0 && <div className="pos-empty-cart"><ShoppingBag size={30} aria-hidden="true" />
+            <p className="pos-empty-desktop">点击左侧商品加入购物车</p>
+            <p className="pos-empty-mobile">点选商品后会显示在这里</p>
+          </div>}
+          {cart.map(line => (
+            <div key={line.sku_id} className="pos-cart-line">
+              <div className="pos-cart-label">
+                <strong>{line.product_name}</strong>
+                <span>{[variantOf(line), money(unitPrice(line))].filter(Boolean).join(' · ')}</span>
+              </div>
+              <div className="pos-quantity">
+                <button type="button" disabled={busy} aria-label={`减少 ${line.product_name}`} onClick={() => changeQty(line.sku_id, -1)}><Minus size={14} aria-hidden="true" /></button>
+                <span className="tabular-nums">{line.qty}</span>
+                <button type="button" disabled={busy} aria-label={`增加 ${line.product_name}`} onClick={() => changeQty(line.sku_id, 1)}><Plus size={14} aria-hidden="true" /></button>
+              </div>
+              <button type="button" className="pos-remove-line" disabled={busy} aria-label={`移除 ${line.product_name}`}
+                onClick={() => setCart(lines => lines.filter(item => item.sku_id !== line.sku_id))}><Trash2 size={16} aria-hidden="true" /></button>
+            </div>
+          ))}
+        </div>
+        <div className="pos-payment">
+          <div className="pos-total-row"><span>商品合计</span><strong>{money(amount?.goods_amount ?? goodsAmount)}</strong></div>
+          {Boolean(amount?.member_discount) && <div className="pos-discount-row"><span>会员折扣{amount?.member?.level_name ? `（${amount.member.level_name}）` : ''}</span><span>-{money(amount?.member_discount ?? 0)}</span></div>}
+          {Boolean(amount?.promotion_discount) && <div className="pos-discount-row"><span>活动优惠{amount?.applied_codes?.length ? `（${amount.applied_codes.join('、')}）` : ''}</span><span>-{money(amount?.promotion_discount ?? 0)}</span></div>}
+          {Boolean(amount?.points_discount) && <div className="pos-discount-row"><span>积分抵现（{amount?.points_used} 分）</span><span>-{money(amount?.points_discount ?? 0)}</span></div>}
+          <div className="pos-payment-summary">
+            <label>手工让利<input className="input" type="number" min="0" step="0.01" value={discount || ''} placeholder="0" disabled={busy}
+              onChange={event => setDiscount(Math.max(0, Number(event.target.value) || 0))} /></label>
+            <div className="pos-amount-due"><span>应收</span><strong>{amount ? money(amount.pay_amount) : cart.length ? '—' : money(0)}</strong></div>
+          </div>
+          {amount?.over_discounted && <p className="pos-payment-note">手工让利已超过应付金额，将按 ¥0 收取。</p>}
+          {currentQuote?.error && <p className="pos-payment-note" role="alert">{currentQuote.error} <button type="button" className="link" onClick={() => retryQuote(attempt => attempt + 1)}>重新试算</button></p>}
+          {submitError && <p className="pos-payment-note" role="alert">{submitError}</p>}
+          <div className="pos-pay-methods" role="group" aria-label="支付方式">
+            {PAY_METHODS.map(({ key, icon: Icon, label }) => (
+              <button type="button" key={key} aria-pressed={pay === key} disabled={busy} onClick={() => setPay(key)}>
+                <Icon size={17} aria-hidden="true" />{label}
+              </button>
+            ))}
+          </div>
+          <button type="button" className="btn-primary pos-charge" disabled={!cart.length || !amount || busy} onClick={submit}>
+            <span>{busy ? '提交中…' : amount ? `收款 ${money(amount.pay_amount)}` : cart.length && !currentQuote ? '收款 · 试算中' : '收款'}</span><ArrowRight size={19} aria-hidden="true" />
+          </button>
+          {lastOrder && <div className="pos-last-order" role="status"><Check size={16} aria-hidden="true" />已开单 {lastOrder.doc_no} · {money(lastOrder.pay_amount)}（日结时上传）</div>}
+        </div>
+      </section>
     </div>
   )
 }

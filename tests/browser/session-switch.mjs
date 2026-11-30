@@ -58,7 +58,10 @@ export async function runSessionSwitchChecks(browser, base) {
         }
         switch (url.pathname) {
           case '/api': return send({ runtime_mode: 'test', capabilities: Object.fromEntries(['public_mall', 'qimen_gateway', 'oms_simulation', 'im_connector', 'agent_access'].map(id => [id, { enabled: true }])) })
-          case '/api/auth/industries': return send([{ code: 'cosmetic', accountSetName: '丽人化妆品有限公司', visible: true }])
+          case '/api/auth/industries': return send([
+            { code: 'cosmetic', accountSetName: '丽人化妆品有限公司', visible: true },
+            { code: 'food', accountSetName: '天意集团', visible: true }
+          ])
           case '/api/auth/me': counts.me++; return send(user(actor))
           case '/api/auth/login': {
             const requested = route.request().postDataJSON().username
@@ -85,10 +88,11 @@ export async function runSessionSwitchChecks(browser, base) {
       }
       const page = await open(path)
       const other = await open('/login')
-      const login = async (actor = 'B') => {
+      const login = async (actor = 'B', industry) => {
+        if (industry) await other.getByRole('combobox', { name: '公司账套', exact: true }).selectOption(industry)
         await other.getByPlaceholder('请输入账号', { exact: true }).fill(actor)
         await other.getByPlaceholder('请输入密码', { exact: true }).fill('synthetic-test-password')
-        await other.getByRole('button', { name: '登 录', exact: true }).click()
+        await other.getByRole('button', { name: '登录', exact: true }).click()
         await other.getByText(`Store-${actor}`, { exact: true }).waitFor()
       }
       const hold = (pathname, data) => new Promise(resolve => { delay = { path: pathname, data, arrived: resolve } })
@@ -149,6 +153,25 @@ export async function runSessionSwitchChecks(browser, base) {
     await login('A')
     await page.getByText('点击左侧商品加入购物车', { exact: true }).waitFor()
     assert.equal(await page.getByRole('button', { name: /^收款/ }).isDisabled(), true)
+  })
+
+  await run('App/POS: switching account sets changes theme and clears the former store and cart', '/pos', async ({ page, login, writes }) => {
+    const cosmetic = page.locator('[data-pos-theme="cosmetic"]')
+    await cosmetic.getByText('Store-A', { exact: true }).waitFor()
+    await cosmetic.getByRole('button', { name: /Product-A/ }).click()
+    await cosmetic.getByText('共 1 件', { exact: true }).waitFor()
+
+    await login('B', 'food')
+
+    const food = page.locator('[data-pos-theme="food"]')
+    await food.getByText('Store-B', { exact: true }).waitFor()
+    await food.getByRole('button', { name: /Product-B/ }).waitFor()
+    await food.getByText('点击左侧商品加入购物车', { exact: true }).waitFor()
+    assert.equal(await cosmetic.count(), 0)
+    assert.equal(await page.getByText('Store-A', { exact: true }).count(), 0)
+    assert.equal(await page.getByRole('button', { name: /Product-A/ }).count(), 0)
+    assert.equal(await food.getByRole('button', { name: /^收款/ }).isDisabled(), true)
+    assert.equal(writes.length, 0)
   })
 
   await run('App/POS: delayed old product results cannot populate the new account', '/pos', async ({ page, login, hold }) => {

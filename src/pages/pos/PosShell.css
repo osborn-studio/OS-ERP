@@ -1,0 +1,498 @@
+/**
+ * 文件标识：src/pages/pos/PosShell.css ｜ 门店工作台与账套登录
+ * 【职责】提供 POS 主题变量、登录页布局及工作台壳层。
+ */
+
+.suite-pos {
+  --pos-bg: #eef3fa;
+  --pos-surface: #fff;
+  --pos-ink: #1e2b43;
+  --pos-muted: #52617a;
+  --pos-border: #d4dfef;
+  --pos-accent: #2355a8;
+  --pos-accent-hover: #1c4489;
+  --pos-tint: #e4edfb;
+  --pos-strong: #192e54;
+  --pos-display: var(--suite-font, system-ui, sans-serif);
+  --pos-detail: #b7d5ff;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  block-size: 100vh;
+  block-size: 100dvh;
+  overflow: hidden;
+  background: var(--pos-bg);
+  color: var(--pos-ink);
+}
+
+.suite-pos[data-pos-theme="food"] {
+  --pos-bg: #f5f0e5;
+  --pos-surface: #fffdf7;
+  --pos-ink: #26322c;
+  --pos-muted: #56645b;
+  --pos-border: #dcd2bf;
+  --pos-accent: #97412f;
+  --pos-accent-hover: #793023;
+  --pos-tint: #f3e4d8;
+  --pos-strong: #203129;
+  --pos-display: "Noto Serif SC", "Songti SC", "STSong", serif;
+  --pos-detail: #edd2a2;
+}
+
+.suite-pos[data-pos-theme="cosmetic"] {
+  --pos-bg: #f7f0f4;
+  --pos-surface: #fffcfe;
+  --pos-ink: #382a37;
+  --pos-muted: #6c596a;
+  --pos-border: #e5d6df;
+  --pos-accent: #7a355c;
+  --pos-accent-hover: #602448;
+  --pos-tint: #f2e0eb;
+  --pos-strong: #432b3e;
+  --pos-display: "Noto Serif SC", "Songti SC", "STSong", serif;
+  --pos-detail: #ecd3a3;
+}
+
+.suite-pos :is(button, a):focus-visible {
+  outline: 2px solid var(--pos-accent);
+  outline-offset: 2px;
+}
+
+.suite-pos :is(.input, .input-sm) {
+  color: var(--pos-ink);
+  background-color: var(--pos-surface);
+  border-color: var(--pos-border);
+}
+
+.suite-pos :is(.input, .input-sm):focus {
+  border-color: var(--pos-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--pos-accent) 18%, transparent);
+}
+
+.suite-pos :is(.input, .input-sm)::placeholder {
+  color: var(--pos-muted);
+}
+
+.suite-pos :is(.input, .input-sm):disabled {
+  background-color: var(--pos-bg);
+  color: var(--pos-muted);
+}
+
+.suite-pos .btn-primary {
+  background-color: var(--pos-accent);
+  border-color: var(--pos-accent);
+  color: white;
+}
+
+.suite-pos .btn-primary:hover:not(:disabled) {
+  background-color: var(--pos-accent-hover);
+  border-color: var(--pos-accent-hover);
+}
+
+.suite-pos :is(.btn-ghost, .btn-gold) {
+  background-color: var(--pos-surface);
+  border-color: var(--pos-border);
+  color: var(--pos-ink);
+}
+
+.suite-pos :is(.btn-ghost, .btn-gold):hover:not(:disabled) {
+  background-color: var(--pos-tint);
+  border-color: var(--pos-border);
+}
+
+.suite-pos-login {
+  display: grid;
+  place-items: center;
+  block-size: auto;
+  min-block-size: 100vh;
+  min-block-size: 100dvh;
+  overflow: visible;
+  padding: clamp(16px, 4vw, 56px);
+}
+
+.pos-login-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.14fr) minmax(320px, 0.86fr);
+  width: min(100%, 1080px);
+  min-height: min(590px, 82vh);
+  overflow: hidden;
+  border: 1px solid var(--pos-border);
+  border-radius: clamp(18px, 3vw, 32px);
+  background: var(--pos-surface);
+  box-shadow: 0 26px 65px color-mix(in srgb, var(--pos-strong) 14%, transparent);
+}
+
+.pos-login-story {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 32px;
+  padding: clamp(28px, 5vw, 62px);
+  min-width: 0;
+  min-height: 360px;
+  overflow: hidden;
+  color: white;
+  background:
+    radial-gradient(ellipse at 84% 16%, color-mix(in srgb, var(--pos-accent) 45%, transparent), transparent 67%),
+    var(--pos-strong);
+}
+
+.pos-login-photo,
+.pos-login-photo img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+}
+
+.pos-login-photo {
+  z-index: -2;
+  pointer-events: none;
+}
+
+.pos-login-story::after {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    rgb(13 17 16 / 30%) 0%,
+    transparent 32%,
+    color-mix(in srgb, var(--pos-strong) 80%, transparent) 72%,
+    color-mix(in srgb, var(--pos-strong) 94%, black) 100%
+  );
+  content: "";
+  pointer-events: none;
+}
+
+.pos-login-emblem,
+.pos-emblem {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid color-mix(in srgb, var(--pos-detail) 62%, transparent);
+  background: color-mix(in srgb, var(--pos-strong) 78%, transparent);
+  color: var(--pos-detail);
+}
+
+.pos-login-emblem {
+  width: 58px;
+  height: 58px;
+  border-radius: 16px;
+}
+
+.pos-login-story-copy {
+  max-width: 390px;
+}
+
+.pos-login-story-copy .pos-login-emblem { margin-bottom: 19px; }
+
+.pos-login-story :is(h1, h2) {
+  margin: 0;
+  color: white;
+  font-family: var(--pos-display);
+  font-size: clamp(32px, 5vw, 58px);
+  font-weight: 650;
+  line-height: 1.16;
+  overflow-wrap: anywhere;
+}
+
+.pos-login-story p {
+  margin: 12px 0 0;
+  color: color-mix(in srgb, white 86%, var(--pos-detail));
+  font-size: clamp(13px, 1.6vw, 16px);
+  line-height: 1.65;
+}
+
+[data-pos-theme="cosmetic"] .pos-login-story { background: #efd4ca; color: var(--pos-strong); }
+[data-pos-theme="cosmetic"] .pos-login-story::after {
+  background: linear-gradient(105deg, rgb(255 231 226 / 68%), transparent 84%);
+}
+[data-pos-theme="cosmetic"] .pos-login-story :is(h2, p) { color: var(--pos-strong); }
+
+.pos-login-panel {
+  display: grid;
+  align-items: center;
+  min-width: 0;
+  padding: clamp(28px, 5vw, 66px);
+}
+
+.pos-login-card {
+  width: min(100%, 350px);
+  margin-inline: auto;
+}
+
+.pos-login-card :is(h1, h2) {
+  margin: 0;
+  color: var(--pos-ink);
+  font-size: clamp(23px, 3vw, 32px);
+  font-weight: 680;
+  line-height: 1.25;
+}
+
+.pos-login-hint { margin-top: 7px; color: var(--pos-muted); }
+
+.pos-login-fields {
+  display: grid;
+  gap: 14px;
+  margin-top: 24px;
+}
+
+.pos-login-fields label {
+  color: var(--pos-ink);
+}
+
+.pos-login-fields :is(input, select, .btn) {
+  min-height: 44px;
+}
+
+.pos-login-fields :is(input, select) {
+  font-size: 14px;
+}
+
+.pos-login-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  margin-top: 13px;
+  color: var(--pos-muted);
+  font-size: 13px;
+}
+
+.pos-login-back:hover {
+  color: var(--pos-accent);
+}
+
+.pos-header {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  padding: 12px clamp(14px, 2.5vw, 36px);
+  border-bottom: 1px solid color-mix(in srgb, var(--pos-detail) 37%, var(--pos-strong));
+  background: var(--pos-strong);
+  color: white;
+}
+
+.pos-identity,
+.pos-header-tools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.pos-identity,
+.pos-context {
+  min-width: 0;
+}
+
+.pos-emblem {
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+}
+
+.pos-context h1 {
+  overflow: hidden;
+  margin: 0;
+  color: inherit;
+  font-size: clamp(15px, 2vw, 18px);
+  font-weight: 630;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pos-subtitle {
+  overflow: hidden;
+  margin: 2px 0 0;
+  color: rgb(255 255 255 / 75%);
+  font-size: 11px;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pos-header-tools {
+  flex: 0 0 auto;
+}
+
+.pos-shift-state,
+.pos-pending {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: rgb(255 255 255 / 83%);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.pos-shift-state {
+  min-height: 28px;
+  padding-inline: 9px;
+  border: 1px solid rgb(255 255 255 / 26%);
+  border-radius: 999px;
+}
+
+.pos-shift-state::before {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--pos-detail);
+  content: "";
+}
+
+.pos-shift-state[data-open="true"]::before {
+  background: #a2e3b9;
+}
+
+.pos-header-button,
+.pos-icon-button {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 36px;
+  min-height: 36px;
+  padding-inline: 9px;
+  border: 1px solid rgb(255 255 255 / 25%);
+  border-radius: 8px;
+  background: rgb(255 255 255 / 8%);
+  color: white;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.pos-icon-button {
+  padding-inline: 0;
+}
+
+:is(.pos-header-button, .pos-icon-button):hover {
+  background: rgb(255 255 255 / 17%);
+}
+
+.suite-pos .pos-header :is(button, a):focus-visible {
+  outline-color: var(--pos-detail);
+}
+
+.pos-workspace {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+}
+
+.pos-nav {
+  display: grid;
+  flex: 0 0 auto;
+  grid-auto-columns: minmax(78px, 1fr);
+  grid-auto-flow: column;
+  gap: 4px;
+  overflow-x: auto;
+  padding: 6px clamp(8px, 2.5vw, 36px) calc(6px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--pos-border);
+  background: var(--pos-surface);
+  scrollbar-width: thin;
+}
+
+.pos-nav > button[aria-pressed] {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 47px;
+  padding: 6px 4px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: var(--pos-muted);
+  text-align: center;
+  white-space: nowrap;
+}
+
+.pos-nav > button[aria-pressed]:hover,
+.pos-nav > button[aria-pressed="true"] {
+  background: var(--pos-tint);
+  color: var(--pos-accent);
+}
+
+.pos-nav > button[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--pos-accent) 26%, var(--pos-border));
+  font-weight: 700;
+}
+
+.suite-pos .pos-nav > button:focus-visible {
+  outline-offset: -2px;
+}
+
+.pos-nav-caption {
+  font-size: 11px;
+  line-height: 1.2;
+}
+
+@media (max-width: 720px) {
+  .pos-login-layout {
+    grid-template-columns: 1fr;
+    min-height: auto;
+  }
+
+  .pos-login-story {
+    gap: 22px;
+    min-height: 220px;
+    padding: 24px;
+  }
+
+  .pos-login-emblem {
+    width: 44px;
+    height: 44px;
+    border-radius: 11px;
+  }
+
+  .pos-login-story :is(h1, h2) {
+    font-size: clamp(27px, 7vw, 40px);
+  }
+
+  .pos-login-panel {
+    padding: 28px clamp(21px, 5vw, 36px);
+  }
+}
+
+@media (max-width: 560px) {
+  .pos-header {
+    flex-wrap: wrap;
+    gap: 7px 12px;
+    padding-block: 8px;
+  }
+
+  .pos-identity {
+    flex: 1 1 100%;
+  }
+
+  .pos-header-tools {
+    flex: 1 1 100%;
+    gap: 7px;
+  }
+
+  .pos-pending {
+    margin-inline-end: auto;
+  }
+
+  .pos-header-button,
+  .pos-icon-button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .pos-nav {
+    grid-auto-columns: minmax(66px, 1fr);
+  }
+}
