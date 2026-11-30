@@ -1,5 +1,14 @@
 # 伴圆 ERP 云端迁移
 
+## 完整界面和业务运行方式
+
+`server-cloud-full.mjs` 加载原 ERP 的 React 构建、路由、权限和业务代码。PostgreSQL 通过 REST/Broker 为每个账套保存独立的原始账库检查点。Node 进程在内存中执行原有 SQLite 查询及事务，并在写请求返回前等待 PostgreSQL 确认账套的新版本。该运行方式保留原有查询、事务和单据行为。业务 SQL 仍由内存中的 SQLite 执行，逐业务表的 PostgreSQL 原生查询迁移另见本页末尾。
+
+1. 将演示主库快照及清单放在源码库之外，打包应包含两个可见账套和隐藏的服装测试库。用 Node.js 22 执行 `npm run build`，再执行 `node scripts/prepare-cloud-full-publish.mjs --out <新发布目录> --manifest <快照清单绝对路径> --operator-keys <新私密文件绝对路径>`。密钥文件和 SQLite 快照均由操作者私下持有。包内只含摘要、密钥校验值、源码、构建物和运行依赖。
+2. 在 ERP 已有独立 Page 的租户数据库运行 `server/cloud/checkpoint-schema.sql`。验证应用运行身份可读取配置，并可按约定在各账套表创建和更新检查点。普通网页访问者无法直接访问这些表。千问内置动态发布入口为 `server-cloud-full.mjs`，默认端口 8081。已有 ERP URL 随版本保留。
+3. 新版本首次启动时，用 `node scripts/import-cloud-full.mjs --url <ERP HTTPS 根地址> --data-dir <快照绝对目录> --keys <私密文件绝对路径>` 上传指定账套。导入工具先查站点拒绝匿名访问，再上传压缩快照并核对 PostgreSQL 的回执。带账套数据的请求只发给 ERP 自己的 HTTPS 入口。原账号及密码照常登录，站点密钥用于防止公网访客直接尝试演示口令。
+4. 用原账号登录两套账，核对采购、库存、销售、POS、经销商、制造和资金路径。外部集成应使用隔离账号做验收，尚在用的钉钉或飞书环境凭据需要由平台托管。会话重新签发，原演示奇门密文保留原解密配置。发生写入回执不明或代际冲突时，运行实例拒绝继续读取未确认数据，重启后重新从 PostgreSQL 装载。
+
 ## 当前可运行范围
 
 云端先行版由 React 和一个 Node.js 22 进程组成。Node 同源提供 `/cloud` 页面及 `/api/cloud/*`，数据库经 PostgreSQL 兼容 REST 或平台 Broker 访问。当前迁移范围是两公司账套、先行版账号校验、已保存采购对账快照的分页、状态筛选与明细。查询按登录会话绑定账套，并按当前账号状态核验会话。

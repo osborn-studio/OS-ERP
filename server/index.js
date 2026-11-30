@@ -22,7 +22,7 @@ import cors from 'cors'
 import path from 'node:path'
 import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { ROOT_DIR, INDUSTRIES, DEFAULT_INDUSTRY, runWithIndustry, normalizeIndustry, dbPathFor, getDbFor } from './db/index.js'
+import { ROOT_DIR, INDUSTRIES, DEFAULT_INDUSTRY, runWithIndustry, normalizeIndustry, dbPathFor, getDbFor, activeCheckpointDatabases } from './db/index.js'
 import { errorHandler } from './middleware/audit.js'
 import { requestLogger, logger } from './lib/logger.js'
 import { assertTrustProxyConfig, trustProxyFn } from './lib/trust-proxy.js'
@@ -92,6 +92,7 @@ import { versionInfo } from './version.js'
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const PORT = Number(process.env.PORT || 3001)
 const HOST = process.env.HOST || '0.0.0.0'
+const checkpointDatabases = activeCheckpointDatabases()
 
 // A20 残余：**启动闸门**。放在 listen 之前、尽可能靠前 ——
 // 生产环境没显式给 GML_JWT_SECRET 就直接抛错退出，绝不拿内置演示密钥对外签发令牌；
@@ -109,6 +110,30 @@ app.use(requestLogger)
 // 安全响应头（ADR-0036）：紧随请求号；静态根 = 前端构建产物（含 public/ 拷贝），用于给带内联脚本的 html 算 CSP 哈希
 const distDir = path.join(ROOT_DIR, 'dist')
 app.use(securityHeaders({ staticRoot: distDir }))
+if (checkpointDatabases) {
+  app.use(checkpointDatabases.accessGate)
+  app.get('/__erp_migration_receipt', (req, res, next) => checkpointDatabases.migrationReceipt(req, res).catch(next))
+  const verifyCheckpoint = (_req, res, next) => checkpointDatabases.verifyCurrent().then(() => {
+    const end = res.end
+    res.end = function (chunk, encoding, callback) {
+      if (checkpointDatabases.available() || this.headersSent || this.statusCode >= 400) {
+        return end.apply(this, arguments)
+      }
+      const completed = typeof chunk === 'function' ? chunk : typeof encoding === 'function' ? encoding : callback
+      this.statusCode = 503
+      this.removeHeader('Content-Length')
+      this.removeHeader('Content-Encoding')
+      this.removeHeader('ETag')
+      this.removeHeader('Location')
+      this.removeHeader('Set-Cookie')
+      this.setHeader('Content-Type', 'application/json; charset=utf-8')
+      return end.call(this, JSON.stringify({ success: false, error: 'CLOUD_CHECKPOINT_COMMIT_UNCONFIRMED' }), 'utf8', completed)
+    }
+    next()
+  }, next)
+  app.use('/api', verifyCheckpoint)
+  app.use('/mcp', verifyCheckpoint)
+}
 app.use(cors())
 app.use(express.json({ limit: '5mb' }))
 app.use(express.urlencoded({ extended: true }))
@@ -183,10 +208,14 @@ app.use((req, res, next) => {
 // 不静态导入 seed：其中含演示时钟等模块级副作用。
 const { runtimeMode, requireDataDirectory } = await import('./runtime.js')
 requireDataDirectory()
-const { bootAll } = await import(runtimeMode() === 'production' ? './db/production-boot.js' : './db/boot.js')
-bootAll({ log: (m) => console.log(`[gml] ${m}`) })
-for (const code of Object.keys(INDUSTRIES)) {
-  console.log(`[gml] ${INDUSTRIES[code].label} 数据库：${dbPathFor(code)}`)
+if (checkpointDatabases) {
+  console.log('[gml] PostgreSQL 云端账套已加载，启用原 ERP 业务入口')
+} else {
+  const { bootAll } = await import(runtimeMode() === 'production' ? './db/production-boot.js' : './db/boot.js')
+  bootAll({ log: (m) => console.log(`[gml] ${m}`) })
+  for (const code of Object.keys(INDUSTRIES)) {
+    console.log(`[gml] ${INDUSTRIES[code].label} 数据库：${dbPathFor(code)}`)
+  }
 }
 
 app.get('/api', (_req, res) => {
@@ -313,7 +342,7 @@ if (mcpRateStore === 'db') {
   const purgeTimer = setInterval(() => {
     for (const code of Object.keys(INDUSTRIES)) {
       try {
-        if (!fs.existsSync(dbPathFor(code))) continue
+        if (!checkpointDatabases && !fs.existsSync(dbPathFor(code))) continue
         purgeMcpRateBuckets(getDbFor(code))
       } catch (e) {
         logger.error('mcp rate purge tick failed', { component: 'mcp', industry: code, err_message: e?.message })
