@@ -19,7 +19,7 @@
  */
 
 import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import api from '../../api/client'
 import { Card, Field, Modal, Pagination, StatCard, Status, Table, Tabs, fmtInt, fmtMoney, toast, useFetch, useList } from '../../components/ui'
 import { DateRange, FilterBar, Inp, Sel } from '../../components/DataPage'
@@ -38,13 +38,22 @@ export default function SalesOrders() {
   const nav = useNavigate()
   const o = useOpts()
   const { salesChannels, salesStatus } = useDict()
-  const [tab, setTab] = useState('')
+  const [searchParams, setSearchParams] = useSearchParams()
+  const tab = searchParams.get('status') || ''
   const [keyword, setKeyword] = useState('')
   const [range, setRange] = useState({ from: '', to: '' })
   const [channel, setChannel] = useState('')
-  const { list, total, loading, page, pageSize, setPage, reload } = useList('/sales/orders', {})
+  const { list, total, loading, page, pageSize, setPage, reload } = useList('/sales/orders', { status: tab })
   const { data: stats, reload: reloadStats } = useFetch<any>('/sales/stats')
   const [open, setOpen] = useState(false)
+
+  const changeTab = (status: string) => {
+    const next = new URLSearchParams(searchParams)
+    if (status) next.set('status', status)
+    else next.delete('status')
+    setPage(1)
+    setSearchParams(next, { replace: true })
+  }
 
   const refresh = () => {
     reload()
@@ -115,7 +124,7 @@ export default function SalesOrders() {
           <Tabs
             tabs={[{ key: '', label: '全部' }, ...salesStatus.map((s) => ({ key: String(s.value), label: s.label }))]}
             value={tab}
-            onChange={setTab}
+            onChange={changeTab}
           />
         </div>
       </Card>

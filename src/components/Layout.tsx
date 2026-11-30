@@ -21,7 +21,7 @@ import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useEffect, useRef, useState } from 'react'
 import {
   LayoutDashboard, Package, ShoppingCart, ShoppingBag, Boxes, Users2,
-  Store, Globe, Settings, ChevronDown, LogOut, Menu, Factory, BarChart3, Sparkles, Wrench, ClipboardList, Wallet, ShieldCheck, Ticket, Bot, Search, X, BookOpen, ArrowUpRight, PanelLeftClose, PanelLeftOpen
+  Store, Globe, Settings, ChevronDown, LogOut, Menu, Factory, BarChart3, Sparkles, Wrench, ClipboardList, Wallet, ShieldCheck, Ticket, Bot, Search, X, BookOpen, PlayCircle, ArrowUpRight, PanelLeftClose, PanelLeftOpen
 } from 'lucide-react'
 import { useAuth, ROLE_LABEL } from '../store/auth'
 // 产品名的唯一出处（见 src/constants/brand.ts）
@@ -445,7 +445,16 @@ export default function Layout() {
           })}
         </nav>
         <div className="suite-sidebar-footer">
-          {(!collapsed || !desktop) && <a href="/docs/manual.html" target="_blank" rel="noreferrer" className="suite-nav-item"><BookOpen size={16} />操作手册<ArrowUpRight size={13} className="ml-auto" /></a>}
+          <div className={`flex ${collapsed && desktop ? 'flex-col' : 'flex-wrap'} gap-1`}>
+            <a href="/docs/manual.html" target="_blank" rel="noreferrer" title="操作手册" aria-label="操作手册" className="suite-nav-item gap-1.5 px-2">
+              <BookOpen size={16} aria-hidden="true" />{(!collapsed || !desktop) && '操作手册'}
+            </a>
+            {isDemo && (
+              <a href="/docs/demo-flow.html" target="_blank" rel="noreferrer" title="演示手册" aria-label="演示手册" className="suite-nav-item gap-1.5 px-2">
+                <PlayCircle size={16} aria-hidden="true" />{(!collapsed || !desktop) && '演示手册'}
+              </a>
+            )}
+          </div>
           {desktop && <button type="button" className="suite-nav-button" onClick={() => setCollapsed((value) => !value)} aria-label={collapsed ? '展开菜单' : '收起菜单'}>
             {collapsed ? <PanelLeftOpen size={17} /> : <><PanelLeftClose size={17} /><span>收起菜单</span></>}
           </button>}

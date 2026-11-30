@@ -18,9 +18,8 @@
  * 页面：经营看板
  */
 
-import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Sparkles, PlayCircle, BookOpen, RefreshCw, ArrowUpRight } from 'lucide-react'
+import { ChevronRight, RefreshCw } from 'lucide-react'
 import {
   ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid,
   PieChart, Pie, Cell, BarChart, Bar
@@ -37,7 +36,7 @@ const PIE_COLORS = ['#2568a6', '#1d9e75', '#7f77dd', '#d85a30', '#ba7517', '#d45
 export default function Dashboard() {
   // 经销商只有美妆 / 服装有；连锁餐饮看这一块等于看一个永远为空的榜单
   const { industry, user } = useAuth()
-  const { isDemo, enabled } = useRuntimeCapabilities()
+  const { enabled } = useRuntimeCapabilities()
   const showDealer = hasDealer(industry)
   const shortcutPaths = ['/purchase/workbench', '/sales/orders', '/inventory/stocks', '/finance/receivables', '/master/products', '/system/approval']
   const shortcuts = workspaceNavigationForRole(user?.role || 'viewer', industry, enabled)
@@ -61,33 +60,23 @@ export default function Dashboard() {
     ...(channel?.online || []).map((x: any) => ({ name: x.platform_name, value: Number(x.amount || 0) }))
   ].filter((x) => x.value > 0)
 
-  const todoCount =
-    (todos?.pendingDelivery?.length || 0) +
-    (todos?.pendingReceipt?.length || 0) +
-    (todos?.omsPending?.length || 0)
-
   return (
-    <div className="flex flex-col gap-5">
-      <div className="suite-page-heading">
-        <div><p className="text-xs font-medium text-brand-600 mb-2">业务总览</p><h1 className="suite-page-title">经营看板</h1><p className="suite-page-description">查看经营指标与待办，从常用入口开始今天的工作。</p></div>
-        <a href="/docs/suite.html" className="btn-ghost" target="_blank" rel="noreferrer"><BookOpen size={15} />操作指引</a>
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <h1 className="suite-page-title">经营看板</h1>
+        {(stampView || (failed && !denied)) && (
+          <div className="flex flex-wrap items-center gap-2 text-xs text-ink-600">
+            {stampView && <span data-testid="dashboard-cache-stamp" data-cached-at={stampView.cachedAt} data-ttl-ms={stampView.ttlMs}>{stampView.text}</span>}
+            <button type="button" className="btn-ghost btn-sm" data-testid="dashboard-refresh" disabled={refreshing} onClick={refreshAll}>
+              <RefreshCw size={13} aria-hidden="true" className={refreshing ? 'animate-spin' : ''} /> {refreshing ? '刷新中…' : '刷新'}
+            </button>
+          </div>
+        )}
       </div>
-      {shortcuts.length > 0 && <nav className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3" aria-label="常用业务入口">
-        {shortcuts.map((entry) => <Link key={entry.path} to={entry.path} className="card px-4 py-3 flex items-center justify-between gap-2 text-[13px] font-medium text-brand-800 hover:border-brand-300 hover:bg-brand-50/40"><span>{entry.title}</span><ArrowUpRight size={15} className="text-brand-500 shrink-0" /></Link>)}
-      </nav>}
-      {/* 演示环境声明：放在**第一屏最上面**，因为演示时客户第一个问题往往是
-          "这是真实数据吗"。含糊其辞比不写更糟 —— 一旦被追问出一张真实单号，信任就没了。 */}
-      {isDemo && <DemoBanner industry={industry} />}
-
-      {/* AC11：缓存戳 + 刷新。刷新只是重新取数：缓存未过期且库无写入时服务端仍返回同一份（戳不变），这正是戳存在的原因 */}
-      {(stampView || (failed && !denied)) && (
-        <div className="flex items-center justify-end gap-2 text-[12px] text-slate-500">
-          {failed && <span role="alert" data-testid="dashboard-refresh-failed" className="text-red-600">刷新失败，下方显示的是上一次成功取到的数据</span>}
-          {stampView && <span data-testid="dashboard-cache-stamp" data-cached-at={stampView.cachedAt} data-ttl-ms={stampView.ttlMs}>{stampView.text}</span>}
-          <button type="button" className="btn-ghost btn-sm" data-testid="dashboard-refresh" disabled={refreshing} onClick={refreshAll}>
-            <RefreshCw size={13} className={refreshing ? 'animate-spin' : ''} /> {refreshing ? '刷新中…' : '刷新'}
-          </button>
-        </div>
+      {failed && !denied && (
+        <p role="alert" data-testid="dashboard-refresh-failed" className="text-[13px] text-red-700">
+          {stampView ? '刷新失败，仍显示上次数据。' : '部分数据加载失败，请刷新重试。'}
+        </p>
       )}
 
       {/* KPI */}
@@ -127,18 +116,23 @@ export default function Dashboard() {
         />
       </div>
 
-      {/* 待办 */}
+      {shortcuts.length > 0 && (
+        <Card>
+          <SectionTitle title="常用功能" />
+          <nav className="grid grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6 gap-2" aria-label="常用功能">
+            {shortcuts.map((entry) => (
+              <Link key={entry.path} to={entry.path} className="flex min-h-9 items-center justify-between gap-2 rounded-md border border-ink-200 px-3 py-1.5 text-[13px] text-ink-900 hover:border-brand-300 hover:bg-brand-50">
+                {entry.title}
+                <ChevronRight size={14} aria-hidden="true" className="shrink-0 text-ink-600" />
+              </Link>
+            ))}
+          </nav>
+        </Card>
+      )}
+
       <Card>
-        <SectionTitle
-          title="待办事项"
-          desc={`共 ${todoCount} 项需要处理，点击进入对应模块`}
-          right={
-            <Link to="/inventory/alerts" className="text-[12px] link">
-              查看库存预警 →
-            </Link>
-          }
-        />
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
+        <SectionTitle title="待办事项" />
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           <TodoBlock
             title="待发货订单"
             count={s?.alerts?.pending_delivery || 0}
@@ -174,8 +168,8 @@ export default function Dashboard() {
             count={(s?.alerts?.below_safe || 0) + (s?.alerts?.expiring || 0)}
             to="/inventory/alerts"
             items={[
-              { main: `低于安全库存 ${s?.alerts?.below_safe || 0} 个 SKU`, sub: '建议尽快补货' },
-              { main: `90 天内临期 ${s?.alerts?.expiring || 0} 个批次`, sub: '建议促销或调拨' },
+              { main: `低于安全库存 ${s?.alerts?.below_safe || 0} 个 SKU` },
+              { main: `90 天内临期 ${s?.alerts?.expiring || 0} 个批次` },
               { main: `信用额度预警 ${s?.alerts?.credit_alert || 0} ${showDealer ? '家经销商' : '家客户'}`, sub: '占用率超过 80%' }
             ]}
             tone="red"
@@ -220,7 +214,7 @@ export default function Dashboard() {
         </Card>
 
         <Card>
-          <SectionTitle title="渠道结构" desc="近 90 天各渠道销售额占比" />
+          <SectionTitle title="近 90 天渠道结构" />
           {channelData.length === 0 ? (
             <div className="text-center text-slate-400 text-[13px] py-16">暂无数据</div>
           ) : (
@@ -258,7 +252,7 @@ export default function Dashboard() {
       {/* 排行 + 最近单据 */}
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
         <Card>
-          <SectionTitle title="商品销售排行" desc="近 30 天" />
+          <SectionTitle title="近 30 天商品销售排行" />
           <div style={{ height: 240 }}>
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={(top?.products || []).slice(0, 8)} layout="vertical" margin={{ left: 8, right: 16 }}>
@@ -281,7 +275,7 @@ export default function Dashboard() {
 
         {showDealer && (
         <Card>
-          <SectionTitle title="经销商排行" desc="近 30 天销售额" right={<Link className="text-[12px] link" to="/dealers">全部 →</Link>} />
+          <SectionTitle title="近 30 天经销商销售排行" right={<Link className="text-[12px] link" to="/dealers">全部 →</Link>} />
           <div className="flex flex-col divide-y divide-slate-100">
             {(top?.dealers || []).slice(0, 6).map((d: any, i: number) => (
               <div key={i} className="flex items-center gap-3 py-2">
@@ -301,7 +295,7 @@ export default function Dashboard() {
         )}
 
         <Card>
-          <SectionTitle title="最近单据" desc="实时业务流水" />
+          <SectionTitle title="最近单据" />
           <div className="flex flex-col divide-y divide-slate-100">
             {(recent?.salesOrders || []).slice(0, 5).map((o: any) => (
               <div key={o.doc_no} className="flex items-center gap-2 py-2">
@@ -335,134 +329,7 @@ export default function Dashboard() {
         </Card>
       </div>
 
-      {/* 演示指南：账号 + 手册入口。放在**页面最下方**（客户口径「放在首页的下方」）——
-          演示时先讲业务、讲到"你自己试试"的时候再往下滚，不打断主线。 */}
-      {isDemo && <DemoGuide showDealer={showDealer} industry={industry} />}
     </div>
-  )
-}
-
-/** 演示账号（与 seed 里的用户一一对应；密码以 seed.js 为准，不在这里"发明"） */
-const DEMO_ACCOUNTS = [
-  { role: '系统管理员', user: 'admin', pwd: '12345', scope: '全部菜单 + 系统设置 + AI 与 MCP 控制台', dealerOnly: false },
-  { role: '老板 / 总经理', user: 'boss', pwd: '123456', scope: '全部数据只读 + 关键审批（无系统设置）', dealerOnly: false },
-  { role: '供应链主管', user: 'scm', pwd: '123456', scope: '采购 / 库存 / 生产 / 质检（销售与财务只读）', dealerOnly: false },
-  { role: '门店店长', user: 'store01', pwd: '123456', scope: '本店 POS 收银 / 交班核款 / 库存 / 要货', dealerOnly: false },
-  { role: '经销商', user: 'dealer01', pwd: '123456', scope: '订货中心 + 对账单（只看自己的数据）', dealerOnly: true },
-  { role: '财务', user: 'finance', pwd: '123456', scope: '应收与收款核销 / 凭证 / 财务报表', dealerOnly: false },
-  { role: '只读访客', user: 'viewer', pwd: '123456', scope: '只看不改，适合客户自己点着看', dealerOnly: false }
-]
-
-function DemoBanner({ industry }: { industry?: string | null }) {
-  return (
-    <div className="relative overflow-hidden rounded-xl border border-brand-200 bg-gradient-to-r from-brand-50 via-white to-tech-50 px-4 py-3">
-      <div
-        className="absolute inset-y-0 left-0 w-1.5"
-        style={{ background: 'var(--gml-green)' }}
-      />
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 pl-2">
-        <span className="inline-flex items-center gap-1 rounded-md bg-brand-600 text-white text-[11px] px-2 py-0.5">
-          <Sparkles size={12} /> DEMO 演示系统
-        </span>
-        <span className="text-[13px] text-ink-800">
-          本系统为 <b>演示环境</b>：全部商品、客户、门店、单据均为程序生成的<b>虚构样例</b>，不含任何真实客户与商业数据。
-        </span>
-        <span className="text-[12px] text-ink-600">
-          当前行业：<b>{industry === 'food' ? '连锁餐饮版' : industry === 'apparel' ? '服装版（开发中）' : '美妆连锁版'}</b>
-        </span>
-        <span className="text-[12px] text-ink-600">仅用于体验业务流程，操作不会影响真实业务。</span>
-      </div>
-    </div>
-  )
-}
-
-function DemoGuide({ showDealer, industry }: { showDealer: boolean; industry?: string | null }) {
-  const [copied, setCopied] = useState<string>('')
-  const accounts = DEMO_ACCOUNTS.filter((a) => !a.dealerOnly || showDealer)
-
-  const copy = async (a: { user: string; pwd: string }) => {
-    try {
-      await navigator.clipboard.writeText(`${a.user} / ${a.pwd}`)
-      setCopied(a.user)
-      setTimeout(() => setCopied(''), 1600)
-    } catch {
-      setCopied('')
-    }
-  }
-
-  return (
-    <Card>
-      <SectionTitle
-        title="演示账号与手册"
-        desc="同一个系统，不同角色登进来看到的菜单与能做的事都不一样 —— 建议每个账号都登一次，对比着看"
-      />
-      <div className="grid grid-cols-1 xl:grid-cols-[1fr_300px] gap-4">
-        <div className="overflow-hidden border border-ink-200 rounded-lg">
-          <table className="w-full text-[12.5px]">
-            <thead className="bg-ink-50/70 text-ink-600">
-              <tr>
-                <th className="text-left font-normal px-3 py-2">角色</th>
-                <th className="text-left font-normal px-2 py-2">账号</th>
-                <th className="text-left font-normal px-2 py-2">密码</th>
-                <th className="text-left font-normal px-3 py-2">登进来能看到什么</th>
-                <th className="px-2 py-2"></th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-ink-100">
-              {accounts.map((a) => (
-                <tr key={a.user} className="hover:bg-brand-50/40">
-                  <td className="px-3 py-2 text-ink-900 whitespace-nowrap">{a.role}</td>
-                  <td className="px-2 py-2"><code className="px-1 py-0.5 rounded bg-ink-100 text-ink-800 text-[11.5px]">{a.user}</code></td>
-                  <td className="px-2 py-2"><code className="px-1 py-0.5 rounded bg-ink-100 text-ink-800 text-[11.5px]">{a.pwd}</code></td>
-                  <td className="px-3 py-2 text-ink-600">{a.scope}</td>
-                  <td className="px-2 py-2 text-right">
-                    <button onClick={() => copy(a)} className="text-[11.5px] text-brand-700 hover:underline whitespace-nowrap">
-                      {copied === a.user ? '已复制' : '复制'}
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <div className="px-3 py-2 text-[11.5px] text-ink-500 bg-ink-50/50 border-t border-ink-200">
-            账号密码以 <code className="px-1 bg-white rounded border border-ink-200">server/db/seed.js</code> 为准（重建库会恢复成这里列的值）。
-            {!showDealer && ' 连锁餐饮版没有经销商，所以不列经销商账号 —— 这是业务形态差异，不是权限没配。'}
-          </div>
-        </div>
-
-        <div className="flex flex-col gap-2">
-          <a
-            href="/docs/demo-flow.html"
-            target="_blank"
-            rel="noreferrer"
-            className="group block rounded-lg border border-brand-200 bg-gradient-to-br from-brand-600 to-brand-700 text-white px-3.5 py-3 hover:from-brand-700 hover:to-brand-800 transition-colors"
-          >
-            <div className="flex items-center gap-1.5 text-[13.5px] font-medium">
-              <PlayCircle size={15} /> 完整演示手册
-            </div>
-            <div className="text-[11.5px] text-white/80 mt-1 leading-5">
-              按角色排的演示剧本：先讲什么、后讲什么、每一步点哪里、要读出哪个数字。
-            </div>
-          </a>
-          <a
-            href="/docs/manual.html"
-            target="_blank"
-            rel="noreferrer"
-            className="group block rounded-lg border border-tech-200 bg-gradient-to-br from-tech-500 to-tech-600 text-white px-3.5 py-3 hover:from-tech-600 hover:to-tech-700 transition-colors"
-          >
-            <div className="flex items-center gap-1.5 text-[13.5px] font-medium">
-              <BookOpen size={15} /> 功能模块操作手册
-            </div>
-            <div className="text-[11.5px] text-white/85 mt-1 leading-5">
-              按模块排：每个页面回答什么问题、字段什么含义、做完一步之后单据会变成什么状态。
-            </div>
-          </a>
-          <div className="text-[11.5px] text-ink-500 leading-5 px-1">
-            手册在该页新开一个窗口，左侧目录可以直接跳到对应章节 —— 演示时投屏给客户看也够用。
-          </div>
-        </div>
-      </div>
-    </Card>
   )
 }
 
@@ -475,7 +342,7 @@ function TodoBlock({
 }: {
   title: string
   count: number
-  items: { main: string; sub: string }[]
+  items: { main: string; sub?: string }[]
   to: string
   tone: 'amber' | 'brand' | 'green' | 'red'
 }) {
@@ -486,23 +353,21 @@ function TodoBlock({
     red: 'text-red-600 bg-red-50'
   }
   return (
-    <div className="border border-slate-200 rounded-lg overflow-hidden">
-      <div className="flex items-center justify-between px-3 py-2 bg-slate-50/70">
-        <span className="text-[13px] text-slate-700">{title}</span>
+    <div className="border border-slate-200 rounded-lg">
+      <Link to={to} className="flex min-h-9 items-center gap-2 rounded-t-lg px-3 py-2 bg-slate-50/70 hover:bg-brand-50" aria-label={`${title}，${count} 项，查看列表`}>
+        <span className="flex-1 text-[13px] text-slate-700">{title}</span>
         <span className={`tag ${tones[tone]}`}>{count}</span>
-      </div>
+        <ChevronRight size={14} aria-hidden="true" className="shrink-0 text-ink-600" />
+      </Link>
       <div className="divide-y divide-slate-100">
         {items.length === 0 && <div className="px-3 py-4 text-[12px] text-slate-400">暂无待处理事项</div>}
         {items.map((it, i) => (
           <div key={i} className="px-3 py-2">
             <div className="text-[12px] text-slate-700 truncate">{it.main}</div>
-            <div className="text-[11px] text-slate-400 truncate">{it.sub}</div>
+            {it.sub && <div className="text-[11px] text-ink-600 truncate">{it.sub}</div>}
           </div>
         ))}
       </div>
-      <Link to={to} className="block text-center text-[12px] text-brand-700 hover:bg-brand-50 py-1.5 border-t border-slate-100">
-        进入处理 →
-      </Link>
     </div>
   )
 }
