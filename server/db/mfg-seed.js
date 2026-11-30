@@ -43,7 +43,9 @@
  * （不传的话 `nextDocNo` 会用真实墙钟，两次重建的单号就会不同）。
  */
 import { requireDemoDatabase } from './runtime-policy.js'
+import { runtimeMode } from '../runtime.js'
 import { createBom, auditBom, obsoleteBom } from '../lib/bom.js'
+import { applyStockIn } from '../lib/stock.js'
 import {
   startOrder, createIssue, transitionIssue,
   createWorkReport, completeOrder, planRequirement
@@ -59,9 +61,22 @@ const dayOffset = (n) => ymd(new Date(seedNow().getTime() + n * 86400000))
 
 const ACTOR = { id: null, name: '演示数据' }
 
-export function seedManufacture(db, { silent = false } = {}) {
+// 净菜工单以 kg 记产量。采购规格按份记账，按每份净重换算每公斤所需份数。
+const KITCHEN_RECIPES = {
+  'RM90001-01': [['SP10037-01', 5, 0.05]],
+  'RM90002-01': [['SP10038-01', 5, 0.06]],
+  'RM90003-01': [['SP10035-01', 3.334, 0.08]],
+  'RM90004-01': [['SP10034-01', 5, 0.08]],
+  'RM90005-01': [['SP10040-01', 6.667, 0.05]],
+  'RM90006-01': [['SP10016-01', 1, 0.02], ['RM90015-01', 0.06, 0], ['RM90013-01', 0.012, 0]]
+}
+
+export function seedManufacture(db, { industry, silent = false } = {}) {
   requireDemoDatabase(db)
   const say = (m) => { if (!silent) console.log(m) }
+  const kitchenId = industry === 'food' && runtimeMode() === 'demo'
+    ? db.prepare("SELECT id FROM warehouses WHERE code='WH90' AND type='kitchen'").get()?.id
+    : null
 
   // 幂等：已经造过 BOM 就不再造（否则单号一直往后跑，演示数据越堆越多）
   if (db.prepare('SELECT COUNT(*) AS c FROM boms').get().c > 0) return { skipped: true }
@@ -92,6 +107,36 @@ export function seedManufacture(db, { silent = false } = {}) {
     .all()
   if (!selfSkus.length) return { skipped: true, reason: '没有自制成品的 SKU' }
 
+  const kitchenItems = (recipe, warehouseId, orderQty, stageIngredients) => {
+    const ingredientByCode = db.prepare(
+      `SELECT s.id, s.cost_std, p.shelf_life_months AS shelf_days
+         FROM product_skus s JOIN products p ON p.id = s.product_id WHERE s.sku_code=?`
+    )
+    return db.transaction(() => recipe.map(([code, qty, lossRate]) => {
+      const ingredient = ingredientByCode.get(code)
+      if (stageIngredients) {
+        const intakeOffset = -3
+        const intakeDay = dayOffset(intakeOffset)
+        applyStockIn(db, {
+          bizDate: intakeDay,
+          docType: 'INIT',
+          docNo: `INIT-FOOD-KITCHEN-${intakeDay.replace(/-/g, '')}`,
+          warehouseId,
+          skuId: ingredient.id,
+          batchNo: `KITCHEN-${code}-${intakeDay.replace(/-/g, '')}`,
+          produceDate: intakeDay,
+          expireDate: ingredient.shelf_days > 0 ? dayOffset(intakeOffset + ingredient.shelf_days) : null,
+          qty: Math.ceil(orderQty * qty * (1 + lossRate) * 1.1),
+          unitCost: ingredient.cost_std,
+          operator: ACTOR.name,
+          remark: '央厨开工期初备料',
+          qcStatus: 'qualified'
+        })
+      }
+      return { sku_id: ingredient.id, qty, loss_rate: lossRate }
+    }))()
+  }
+
   // -------------------------------------------------------------------------
   // 一、BOM 主数据
   // -------------------------------------------------------------------------
@@ -118,31 +163,33 @@ export function seedManufacture(db, { silent = false } = {}) {
    * 建一张 BOM。用量按**库存与订单数量反推**，保证领料时不会因库存不足而失败 ——
    * 演示数据的价值在于「能跑通」，而不是「真实到跑不通」。
    */
-  const makeBom = (sku, whId, { usage = 'self_made', approve = true, obsolete = false, produceQty = 200, withSubstitute = true, offset = 0 } = {}) => {
-    // 原料池取 8 种、按 `offset` **环形**取窗口。
-    // 不回绕的话，第 N 个成品往后可选原料会越取越少，到第 6 个只剩 1 种 →
-    // 函数返回 null → 那张订单的成品就永远没有 BOM（而这个失败当时是静默的）。
-    const pool = materialsOf(whId, 8)
-    if (pool.length < 2) return null
-    const need = withSubstitute ? 4 : 2
-    const mats = []
-    for (let i = 0; i < need && i < pool.length; i += 1) mats.push(pool[(offset + i) % pool.length])
-    if (mats.length < 2) return null
-    // 用量 = 可用量 × 8% ÷ 生产数量。
-    // 展开后**实际领走的量 = 可用量 × 8%**（与订单数量无关 —— 用量里已经把它除掉了），
-    // 于是三张订单合计只吃掉约四分之一的原料。系数取 0.3 时三张就吃掉九成，
-    // 后面那张必然「库存不足」—— 而演示数据失败在 seed 里只会被 try/catch 吞掉，
-    // 表现成「制造页少了一张单」，查起来要绕一大圈。
-    const per = (m) => Math.max(0.001, Math.round(((Number(m.available) * 0.08) / Math.max(1, produceQty)) * 1000) / 1000)
-    const items = []
-    if (withSubstitute && mats.length >= 3) {
-      // 主料 + 替代料同组（替代组是本模块要演示的能力之一）
-      items.push({ sku_id: mats[0].sku_id, qty: per(mats[0]), loss_rate: 0.05, substitute_group: '主料替代', priority: 0 })
-      items.push({ sku_id: mats[1].sku_id, qty: per(mats[1]), loss_rate: 0.05, substitute_group: '主料替代', priority: 1 })
-      items.push({ sku_id: mats[2].sku_id, qty: per(mats[2]), loss_rate: 0, remark: '不与任何料互为替代' })
-    } else {
-      items.push({ sku_id: mats[0].sku_id, qty: per(mats[0]), loss_rate: 0.03 })
-      items.push({ sku_id: mats[1].sku_id, qty: per(mats[1]), loss_rate: 0 })
+  const makeBom = (sku, whId, { usage = 'self_made', approve = true, obsolete = false, produceQty = 200, withSubstitute = true, offset = 0, recipeItems } = {}) => {
+    const items = recipeItems || []
+    if (!recipeItems) {
+      // 原料池取 8 种、按 `offset` **环形**取窗口。
+      // 不回绕的话，第 N 个成品往后可选原料会越取越少，到第 6 个只剩 1 种 →
+      // 函数返回 null → 那张订单的成品就永远没有 BOM（而这个失败当时是静默的）。
+      const pool = materialsOf(whId, 8)
+      if (pool.length < 2) return null
+      const need = withSubstitute ? 4 : 2
+      const mats = []
+      for (let i = 0; i < need && i < pool.length; i += 1) mats.push(pool[(offset + i) % pool.length])
+      if (mats.length < 2) return null
+      // 用量 = 可用量 × 8% ÷ 生产数量。
+      // 展开后**实际领走的量 = 可用量 × 8%**（与订单数量无关 —— 用量里已经把它除掉了），
+      // 于是三张订单合计只吃掉约四分之一的原料。系数取 0.3 时三张就吃掉九成，
+      // 后面那张必然「库存不足」—— 而演示数据失败在 seed 里只会被 try/catch 吞掉，
+      // 表现成「制造页少了一张单」，查起来要绕一大圈。
+      const per = (m) => Math.max(0.001, Math.round(((Number(m.available) * 0.08) / Math.max(1, produceQty)) * 1000) / 1000)
+      if (withSubstitute && mats.length >= 3) {
+        // 主料 + 替代料同组（替代组是本模块要演示的能力之一）
+        items.push({ sku_id: mats[0].sku_id, qty: per(mats[0]), loss_rate: 0.05, substitute_group: '主料替代', priority: 0 })
+        items.push({ sku_id: mats[1].sku_id, qty: per(mats[1]), loss_rate: 0.05, substitute_group: '主料替代', priority: 1 })
+        items.push({ sku_id: mats[2].sku_id, qty: per(mats[2]), loss_rate: 0, remark: '不与任何料互为替代' })
+      } else {
+        items.push({ sku_id: mats[0].sku_id, qty: per(mats[0]), loss_rate: 0.03 })
+        items.push({ sku_id: mats[1].sku_id, qty: per(mats[1]), loss_rate: 0 })
+      }
     }
     let bom
     try {
@@ -186,7 +233,12 @@ export function seedManufacture(db, { silent = false } = {}) {
     if (!sku) continue
     // offset 乘 3：原料窗口错开得开一点，几张 BOM 之间只重叠一两种料，
     // 领料时才不会互相抢库存（抢不过去的表现是 INSUFFICIENT_STOCK 被 try/catch 吞掉）。
-    const bom = makeBom(sku, whOf(po), { produceQty: Number(po.qty) || 200, offset: i * 3 })
+    const produceQty = Number(po.qty) || 200
+    const recipe = kitchenId === whOf(po) && KITCHEN_RECIPES[sku.sku_code]
+    const recipeItems = recipe
+      ? kitchenItems(recipe, whOf(po), produceQty, po.status === 'in_progress')
+      : undefined
+    const bom = makeBom(sku, whOf(po), { produceQty, offset: i * 3, recipeItems })
     if (bom) bomBySku.set(po.product_sku_id, bom)
     else out.bom_misses.push(`${po.doc_no}/${sku.sku_code}`)
   }
@@ -231,7 +283,7 @@ export function seedManufacture(db, { silent = false } = {}) {
   //           「新建领料单 → 按 BOM 自动装填」这一屏就永远没有内容可看。
   const targets = inprog.slice(0, 3)
   const MODES = ['complete', 'partial', 'issue_partial']
-  const DAY_OFFSETS = [8, 5, 3]
+  const DAY_OFFSETS = kitchenId ? [2, 1, 1] : [8, 5, 3]
   for (const [idx, po] of targets.entries()) {
     const mode = MODES[idx] || 'issue_partial'
     const dayOff = DAY_OFFSETS[idx] || 3
@@ -275,7 +327,7 @@ export function seedManufacture(db, { silent = false } = {}) {
             orderId: po.id, warehouseId: po.warehouse_id, issueType: 'supplement',
             issueDate: dayOffset(-dayOff + 1),
             items: [{ sku_id: line.sku_id, batch_no: line.batch_no || '', plan_qty: supQty, qty: supQty }],
-            remark: '部分原料在熟制环节损耗超预期，补领',
+            remark: kitchenId ? '净菜切配损耗超预期，补领' : '部分原料在熟制环节损耗超预期，补领',
             actor: ACTOR
           })
           sup = transitionIssue(db, { id: sup.id, action: 'submit', actor: ACTOR })
@@ -296,8 +348,8 @@ export function seedManufacture(db, { silent = false } = {}) {
       const hours = Math.round(goodQty * 0.05)
       const wr = createWorkReport(db, {
         orderId: po.id, issueId: issue.id,
-        reportDate: dayOffset(-dayOff + 2),
-        processName: ['熟制', '分装', '质检包装'][idx % 3],
+        reportDate: dayOffset(Math.min(-dayOff + 2, 0)),
+        processName: [kitchenId ? '清洗切配' : '熟制', '分装', '质检包装'][idx % 3],
         goodQty, defectQty, workHours: hours, laborRate: 42,
         overheadCost: Math.round(goodQty * 1.5),
         actor: ACTOR, remark: mode === 'partial' ? '本批先完工一部分' : null
@@ -323,7 +375,7 @@ export function seedManufacture(db, { silent = false } = {}) {
         const pendingQty = Math.max(1, Math.round(Number(po.qty) * 0.3))
         createWorkReport(db, {
           orderId: po.id, issueId: issue.id,
-          reportDate: dayOffset(-dayOff + 3),
+          reportDate: dayOffset(Math.min(-dayOff + 3, 0)),
           processName: '分装',
           goodQty: pendingQty, defectQty: 1,
           workHours: Math.round(pendingQty * 0.05), laborRate: 42,

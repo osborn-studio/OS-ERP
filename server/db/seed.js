@@ -16,7 +16,7 @@
 import bcrypt from 'bcryptjs'
 import { pathToFileURL } from 'node:url'
 import { resolve } from 'node:path'
-import { requireDemoRuntime } from '../runtime.js'
+import { requireDemoRuntime, runtimeMode } from '../runtime.js'
 import { getDb, initSchema, getCurrentIndustry, INDUSTRIES, runWithIndustry, dbPathFor } from './index.js'
 import { buildDataset } from './datasets.js'
 // 批次号不走 nextBatchNo：它的随机段是 Math.random，批次号会进拣选排序，
@@ -746,6 +746,10 @@ export function seedAll({ silent = true } = {}) {
   const mainWh = whIdByCode['WH01']
   const ecomWh = whIdByCode['WH03']
   const regWh = whIdByCode['WH02']
+  const foodDemo = industry === 'food' && runtimeMode() === 'demo'
+  const receivingWarehouses = foodDemo
+    ? [mainWh, mainWh, regWh, whIdByCode.WH90, storeWhIds[0], storeWhIds[1]]
+    : [mainWh, mainWh, regWh, ecomWh]
 
   const tx = db.transaction(() => {
     // ---------- 1. 期初库存 ----------
@@ -792,7 +796,7 @@ export function seedAll({ silent = true } = {}) {
     for (let d = 175; d >= 3; d -= RI(3, 6)) {
       const orderDate = dayAgo(d)
       const supplierId = R(supplierIds)
-      const whId = R([mainWh, mainWh, regWh, ecomWh])
+      const whId = R(receivingWarehouses)
       const lines = PICK(skuList, RI(2, 5))
       const docNo = nextDocNo(db, 'PO', 'purchase_orders', 'doc_no', ymd(orderDate))
       let totalQty = 0
@@ -1859,7 +1863,8 @@ export function seedAll({ silent = true } = {}) {
       'INSERT INTO outsourcing_receipt_items (receipt_id,sku_id,batch_no,produce_date,expire_date,qty,price,amount) VALUES (?,?,?,?,?,?,?,?)'
     )
     const osProducts = saleSkus.filter((s) => OUTSOURCE_SPUS.some((c) => s.code.startsWith(c)))
-    const oemSuppliers = supplierIds.slice(0, 3)
+    const manufacturers = supplierIds.filter((_, i) => SUPPLIERS[i][2] === 'OEM')
+    const oemSuppliers = manufacturers.length ? manufacturers : supplierIds.slice(0, 3)
     const OST = ['draft', 'submitted', 'approved', 'issued', 'received', 'received']
     let n = 0
     let issueSeq = 0
@@ -1894,7 +1899,8 @@ export function seedAll({ silent = true } = {}) {
 
       // 已发料 / 已收货：真实出库与入库
       if (['issued', 'received'].includes(status)) {
-        const issueDate = ymd(dayAgo(RI(1, 20)))
+        const sampledIssueDate = ymd(dayAgo(RI(1, 20)))
+        const issueDate = sampledIssueDate < d ? d : sampledIssueDate
         const issueNo = `WWF${issueDate.replace(/-/g, '')}${String(++issueSeq).padStart(4, '0')}`
         const iInfo = insIssue.run(issueNo, oid, supplierId, mainWh, issueDate, 0, 0, '沈仓管', `委外发料 ${docNo}`)
         const issueId = iInfo.lastInsertRowid
@@ -1920,7 +1926,8 @@ export function seedAll({ silent = true } = {}) {
         db.prepare('UPDATE outsourcing_materials SET total_qty=?, total_amount=? WHERE id=?').run(itq, Number(ita.toFixed(2)), issueId)
 
         if (status === 'received') {
-          const recvDate = ymd(dayAgo(RI(0, 10)))
+          const sampledReceiptDate = ymd(dayAgo(RI(0, 10)))
+          const recvDate = sampledReceiptDate < issueDate ? issueDate : sampledReceiptDate
           const recvNo = `WWS${recvDate.replace(/-/g, '')}${String(++recvSeq).padStart(4, '0')}`
           const materialShare = qty > 0 ? matAmt / qty : 0
           const unitCost = Number((materialShare + feeUnit).toFixed(2))
@@ -1960,6 +1967,7 @@ export function seedAll({ silent = true } = {}) {
     // 状态只到「生产中」：`completed` 必须由完工入库（lib/mfg.js）产生。
     // 多给几张 in_progress，是为了让模块 10B 的制造页有活可干（领料 / 完工各留样本）。
     const MO_STATUSES = ['draft', 'submitted', 'approved', 'in_progress', 'in_progress', 'in_progress']
+    const productionWarehouse = foodDemo ? whIdByCode.WH90 : mainWh
     let n = 0
     for (let i = 0; i < 6 && selfSkus.length; i++) {
       const sk = selfSkus[i % selfSkus.length]
@@ -1969,7 +1977,7 @@ export function seedAll({ silent = true } = {}) {
       const status = MO_STATUSES[i % MO_STATUSES.length]
       const docNo = nextDocNo(db, 'MO', 'production_orders', 'doc_no', d)
       const info = insMO.run(
-        docNo, sk.id, mainWh, d, ymd(addMonths(new Date(d), 1)), status, qty,
+        docNo, sk.id, productionWarehouse, d, ymd(addMonths(new Date(d), 1)), status, qty,
         R(['旺季备货', '新品首批生产', '常规补产'])
       )
       // **只记成品行，材料行不再手工写。** 「用什么料」的权威来源是 BOM + 领料单；

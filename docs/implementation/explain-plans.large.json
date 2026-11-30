@@ -2,7 +2,7 @@
   "snapshot_version": 1,
   "note": "Plan fingerprints (normalised EXPLAIN QUERY PLAN) of the statements registered in scripts/explain-audit.mjs. Whitelist entries need statement, accepted_hash (the new fingerprint hash, or \"removed\") and a reason of at least 20 characters.",
   "generator": "node scripts/explain-audit.mjs --snapshot docs/implementation/explain-plans.large.json --scale large (builds the AH3 large profile: 20000 SKU / 50000 docs / 250000 txns via scripts/synth-data.mjs with GML_RUNTIME_MODE=production, seed 20261023, plus 200000 OMS orders in a 60-day dense window; or reuses --large-dir)",
-  "latest_migration": "075_mcp_rate_denied_kind",
+  "latest_migration": "076_purchase_reconciliations",
   "sqlite_version": "3.49.2",
   "statement_count": 120,
   "whitelist": [],
