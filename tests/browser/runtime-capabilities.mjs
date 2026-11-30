@@ -91,11 +91,11 @@ try {
       await f.goto('/login'); await f.settled()
       assert.equal(await f.page.getByPlaceholder('请输入账号').inputValue(), '')
       assert.equal(await f.page.locator('input[type="password"]').inputValue(), '')
-      assert.doesNotMatch(await f.page.locator('body').innerText(), /② 演示角色|MCP 全面开放|种单据全部开放 MCP|DEMO 演示环境/)
+      assert.doesNotMatch(await f.page.locator('body').innerText(), /演示角色|演示环境|store01|12345|MCP 全面开放|种单据全部开放 MCP/)
       assert.equal(await f.page.locator('a[href="/mall"],a[href="/docs/demo-flow.html"]').count(), 0)
     } finally { await f.close() }
   })
-  await scenario('POS demo hints appear only after an explicit demo/test capability response', async () => {
+  await scenario('POS credentials stay blank in every runtime mode', async () => {
     for (const mode of ['production', 'unknown', 'demo', 'test']) {
       const f = await fixture({ mode, signedIn: false })
       try {
@@ -108,13 +108,11 @@ try {
         for (let i = 0; i < 100 && !f.state.release; i++) await new Promise(resolve => setTimeout(resolve, 10))
         assert.ok(f.state.release, 'Capability request must arrive before release')
         f.state.pending = false; f.state.release()
-        if (mode === 'demo' || mode === 'test') await f.page.getByText(/演示：store01/).waitFor()
-        else {
-          // A completed /api response cannot make an unknown/production mode show demo credentials.
-          if (mode === 'unknown') await f.page.getByText(/暂时无法确认功能可用性/).waitFor()
-          else await f.page.getByTestId('capability-status').waitFor({ state: 'hidden' })
-          assert.doesNotMatch(await f.page.locator('body').innerText(), /store01|123456/)
-        }
+        if (mode === 'unknown') await f.page.getByText(/暂时无法确认功能可用性/).waitFor()
+        else await f.page.getByTestId('capability-status').waitFor({ state: 'hidden' })
+        assert.doesNotMatch(await f.page.locator('body').innerText(), /store01|123456/)
+        assert.equal(await f.page.getByPlaceholder('账号', { exact: true }).inputValue(), '')
+        assert.equal(await f.page.getByPlaceholder('密码', { exact: true }).inputValue(), '')
       } finally { await f.close() }
     }
   })
@@ -155,13 +153,14 @@ try {
       assert.ok(f.calls.some(x => x.pathname === '/api/im/status'))
     } finally { await f.close() }
   })
-  for (const mode of ['demo', 'test']) await scenario(`${mode} preserves role-scoped actions and explicit demo login`, async () => {
+  for (const mode of ['demo', 'test']) await scenario(`${mode} keeps login fields blank and preserves role-scoped actions`, async () => {
     const f = await fixture({ mode })
     try {
       await f.goto('/login')
-      await f.page.getByText(/② 演示角色/).waitFor()
-      await f.page.getByRole('button', { name: /系统管理员/ }).click()
-      assert.equal(await f.page.getByPlaceholder('请输入账号').inputValue(), 'admin')
+      await f.page.getByText('演示环境 · 虚构数据', { exact: true }).waitFor()
+      assert.equal(await f.page.getByPlaceholder('请输入账号').inputValue(), '')
+      assert.equal(await f.page.getByPlaceholder('请输入密码').inputValue(), '')
+      assert.doesNotMatch(await f.page.locator('body').innerText(), /演示角色|store01|dealer01|12345/)
       await f.goto('/oms/platforms')
       await f.page.getByRole('button', { name: '同步订单', exact: true }).waitFor()
       assert.equal(await f.page.getByRole('button', { name: '推送库存', exact: true }).count(), 1)

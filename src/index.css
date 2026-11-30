@@ -161,10 +161,8 @@ button:focus-visible, a:focus-visible, summary:focus-visible, [tabindex]:focus-v
   .suite-login-story { @apply flex flex-col justify-between p-10 text-white; background: #143e87; }
   .suite-login-brand { @apply flex items-center gap-3; }
   .suite-login-mark { @apply flex items-center justify-center w-10 h-10 rounded-lg text-[21px] font-semibold shrink-0; background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.2); }
-  .suite-login-story h1 { @apply text-[30px] leading-[1.5] font-semibold; }
-  .suite-login-story-copy { @apply my-12 max-w-md; }
   .suite-login-main { @apply flex items-start justify-center p-6; background: #f5f7fb; }
-  .suite-login-card { @apply w-full bg-white border border-ink-200 rounded-xl shadow-soft p-6; max-width: 640px; align-self: center; margin: 12px 0; }
+  .suite-login-card { @apply w-full bg-white border border-ink-200 rounded-xl shadow-soft p-6; max-width: 480px; align-self: center; margin: 12px 0; }
   .suite-login-section { @apply mb-5; }
   .suite-login-section-title { @apply text-[13px] font-medium text-ink-700 mb-2; }
   .suite-login-option { @apply text-left rounded-lg px-3 py-3 border border-ink-200 bg-white transition; }

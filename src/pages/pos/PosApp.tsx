@@ -22,7 +22,6 @@ import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import api, { getUser } from '../../api/client'
 import { useAuth } from '../../store/auth'
-import { useRuntimeCapabilities } from '../../store/runtime-capabilities'
 import { CapabilityStatus } from '../../components/CapabilityGate'
 import {
   Search, ShoppingBag, Package, LogOut, ClipboardList, Warehouse,
@@ -41,7 +40,6 @@ const CTX_TABS: string[] = ['cash', 'shift', 'storeop']
 export default function PosApp() {
   const nav = useNavigate()
   const { token, user, login: authenticate, logout, sessionNotice } = useAuth()
-  const { isDemo } = useRuntimeCapabilities()
   const [ctx, setCtx] = useState<any>(null)
   const [ctxFailure, setCtxFailure] = useState<FetchFailure>({})
   const [sp] = useSearchParams()
@@ -85,7 +83,7 @@ export default function PosApp() {
             <div className="w-8 h-8 rounded-lg bg-brand-700 text-white flex items-center justify-center font-medium">P</div>
             <div className="text-[15px] font-medium text-ink-900 title-serif">门店收银 POS</div>
           </div>
-          <p className="text-[12px] text-slate-400 mb-5">请使用门店店员账号登录{isDemo && '（演示：store01 ~ store05 / 123456）'}</p>
+          <p className="text-[12px] text-ink-600 mb-5">请使用门店账号登录</p>
           <CapabilityStatus />
           <input className="input mb-2" aria-label="门店账号" autoComplete="username" placeholder="账号" value={u} onChange={(e) => setU(e.target.value)} autoFocus />
           <input className="input mb-3" aria-label="门店密码" autoComplete="current-password" type="password" placeholder="密码" value={p}

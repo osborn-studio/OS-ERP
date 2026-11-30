@@ -488,9 +488,8 @@ function Login({ onLogin }: { onLogin: (p: string) => void }) {
       <div className="text-[17px] font-medium text-ink-900 mb-1 title-serif">登录</div>
       <p className="text-[12px] text-slate-400 mb-5">手机号即会员（与线下门店一账通）</p>
       <input className="input mb-2" placeholder="手机号" value={p} onChange={(e) => setP(e.target.value)} />
-      <input className="input mb-2" placeholder="验证码（演示固定 1234）" value={c} onChange={(e) => setC(e.target.value)} />
+      <input className="input mb-2" placeholder="验证码" aria-label="验证码" inputMode="numeric" value={c} onChange={(e) => setC(e.target.value)} />
       <button className="btn-primary w-full" onClick={login}>登录</button>
-      <div className="mt-4 text-[11px] text-slate-400">演示会员：13901390001 / 13901390002 / 13901390003 / 13901390004</div>
     </div>
   )
 }

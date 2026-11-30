@@ -118,7 +118,7 @@ r.post(
     const db = getDb()
     const { phone = '', code = '' } = req.body || {}
     if (!/^1\d{10}$/.test(phone)) return fail(res, '请输入正确的手机号')
-    if (code !== '1234') return fail(res, '验证码错误（演示环境固定 1234）')
+    if (code !== '1234') return fail(res, '验证码错误')
     let c = db.prepare('SELECT * FROM mall_customers WHERE phone=?').get(phone)
     if (!c) {
       db.prepare("INSERT INTO mall_customers (phone, last_active_at) VALUES (?, datetime('now','localtime'))").run(phone)
