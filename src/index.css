@@ -163,7 +163,6 @@ button:focus-visible, a:focus-visible, summary:focus-visible, [tabindex]:focus-v
   .suite-login-mark { @apply flex items-center justify-center w-10 h-10 rounded-lg text-[21px] font-semibold shrink-0; background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.2); }
   .suite-login-main { @apply flex items-start justify-center p-6; background: #f5f7fb; }
   .suite-login-card { @apply w-full bg-white border border-ink-200 rounded-xl shadow-soft p-6; max-width: 480px; align-self: center; margin: 12px 0; }
-  .suite-login-section-title { @apply text-[13px] font-medium text-ink-700 mb-2; }
 }
 
 /* Page titles share the suite hierarchy; panel titles and store headers keep their own scale. */
@@ -211,7 +210,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible, [tabindex]:focus-v
   .suite-modal-body > .grid.grid-cols-3 > .col-span-3 { grid-column: span 1 / span 1; }
   .suite-login-main { padding: 16px; }
   .suite-login-card { padding: 20px; margin: 0; }
-  .suite-login input:not([type='radio']) { font-size: 16px; min-height: 42px; }
+  .suite-login input, .suite-login select { font-size: 16px; min-height: 42px; }
 }
 @media (max-width: 420px) {
   .suite-login-card { padding: 16px; }

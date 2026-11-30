@@ -149,6 +149,31 @@ export function dbPathFor(industry) {
   return path.join(DATA_DIR, INDUSTRIES[code].db)
 }
 
+function databaseRealPath(file) {
+  try {
+    return fs.realpathSync.native(file)
+  } catch (error) {
+    if (error.code !== 'ENOENT' || fs.lstatSync(file, { throwIfNoEntry: false })) throw error
+    // 新账库尚未创建时也比较物理路径，包括目录的符号链接。
+    return path.join(databaseRealPath(path.dirname(file)), path.basename(file))
+  }
+}
+
+export function assertDistinctDatabaseFiles() {
+  const accountSetsByFile = new Map()
+  for (const code of Object.keys(INDUSTRIES)) {
+    const file = dbPathFor(code)
+    const stat = fs.statSync(file, { throwIfNoEntry: false, bigint: true })
+    // 账库尚不存在时，防止在大小写不敏感的卷上创建同名文件。
+    const identity = stat ? `${stat.dev}:${stat.ino}` : databaseRealPath(path.resolve(file)).normalize('NFC').toLowerCase()
+    const otherCode = accountSetsByFile.get(identity)
+    if (otherCode) {
+      throw Object.assign(new Error(`账套 ${otherCode} 与 ${code} 指向同一数据库文件`), { code: 'ACCOUNT_SET_DB_COLLISION' })
+    }
+    accountSetsByFile.set(identity, code)
+  }
+}
+
 /**
  * 脚本用的**显式数据目录判据**（ADR-0019）—— 与 `scripts/regress-all.mjs` 的闸门同一口径：
  *   · 缺 `GML_DATA_DIR` / 非绝对路径 ⇒ `DATA_DIRECTORY_REQUIRED`（复用 ADR-0001 的判据）；

@@ -31,7 +31,7 @@
 // 正式服务启动时它也是先于灌数被加载的（server/index.js 顶部），所以这里保持一致 ——
 // 否则「命令行重建」与「服务启动重建」会得到两套不同的流转结果。
 
-import { initSchema, getDb, isSeeded, INDUSTRIES, runWithIndustry, dbPathFor } from './index.js'
+import { initSchema, getDb, isSeeded, INDUSTRIES, runWithIndustry, dbPathFor, assertDistinctDatabaseFiles } from './index.js'
 import { seedAll } from './seed.js'
 import { seedOrgs } from './org-seed.js'
 import { seedPricing } from './pricing-seed.js'
@@ -240,6 +240,7 @@ export function bootIndustry(code, { force = false, log } = {}) {
 
 /** 依次初始化全部行业库（供服务启动与命令行重建共用） */
 export function bootAll({ force = false, log } = {}) {
+  assertDistinctDatabaseFiles()
   return Object.keys(INDUSTRIES).map((code) => bootIndustry(code, { force, log }))
 }
 

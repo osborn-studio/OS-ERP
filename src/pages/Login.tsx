@@ -18,6 +18,8 @@ import { PRODUCT_NAME, PRODUCT_SUBTITLE, PRODUCT_GLYPH } from '../constants/bran
 import { PlayCircle, BookOpen, Monitor } from 'lucide-react'
 import { useAccountSets } from '../hooks/account-sets'
 
+const COVER_TITLE = '新一代 AI 驱动 ERP'
+
 export default function Login() {
   const { login, loading, token, industry, sessionNotice, dismissSessionNotice } = useAuth()
   const { isDemo, enabled } = useRuntimeCapabilities()
@@ -50,7 +52,10 @@ export default function Login() {
           </div>
         </div>
         <div className="flex flex-1 items-center">
-          <p className="text-[30px] font-semibold leading-snug">采购、库存与销售工作台</p>
+          <div className="max-w-xl">
+            <p className="text-[32px] font-semibold leading-snug xl:text-[40px]">{COVER_TITLE}</p>
+            <p className="mt-3 text-[16px] leading-relaxed text-white/80">连接业务与财务，让集团协同更顺畅。</p>
+          </div>
         </div>
       </aside>
 
@@ -60,7 +65,7 @@ export default function Login() {
             <div className="suite-brand-mark">{PRODUCT_GLYPH}</div>
             <div>
               <div className="text-[16px] font-semibold text-ink-900">{PRODUCT_NAME}</div>
-              <div className="text-[12px] text-ink-600 mt-0.5">{PRODUCT_SUBTITLE}</div>
+              <div className="text-[12px] text-ink-600 mt-0.5">{COVER_TITLE}</div>
             </div>
           </div>
           <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
@@ -71,24 +76,25 @@ export default function Login() {
           <CapabilityStatus />
 
           <form onSubmit={submit} className="flex flex-col gap-3">
-            <fieldset disabled={loading || loadingSets}>
-              <legend className="suite-login-section-title">公司账套</legend>
-              {loadingSets ? <p role="status" className="text-sm text-ink-600">正在读取账套…</p> : error ? (
-                <p role="alert" className="text-sm text-ink-600">无法读取账套，请稍后重试。 <button type="button" className="link" onClick={reload}>重试</button></p>
-              ) : !accountSets.length ? <p role="status" className="text-sm text-ink-600">暂无可用账套。</p> : (
-                <div className="grid gap-2">
-                  {accountSets.map((accountSet) => (
-                    <label key={accountSet.code} className={`flex min-h-11 cursor-pointer items-center gap-2.5 rounded-md border px-3 py-2 text-sm text-ink-900 ${code === accountSet.code ? 'border-brand-500 bg-brand-50 font-medium' : 'border-ink-200 hover:bg-ink-50'}`}>
-                      <input type="radio" name="account-set" className="accent-brand-600" checked={code === accountSet.code} onChange={() => {
-                        select(accountSet.code)
-                        setForm((value) => ({ ...value, password: '' }))
-                      }} />
-                      {accountSet.accountSetName}
-                    </label>
-                  ))}
-                </div>
-              )}
-            </fieldset>
+            <Field label="公司账套">
+              <select
+                className="input"
+                name="account-set"
+                value={code}
+                disabled={loading || loadingSets || !!error || !accountSets.length}
+                onChange={(event) => {
+                  select(event.target.value)
+                  setForm((value) => ({ ...value, password: '' }))
+                }}
+                required
+              >
+                {!code && <option value="">{loadingSets ? '正在读取账套…' : error ? '账套读取失败' : '暂无可用账套'}</option>}
+                {accountSets.map((accountSet) => (
+                  <option key={accountSet.code} value={accountSet.code}>{accountSet.accountSetName}</option>
+                ))}
+              </select>
+            </Field>
+            {error && <p role="alert" className="text-sm text-ink-600">无法读取账套。 <button type="button" className="link" onClick={reload}>重试</button></p>}
             <Field label="账号" required>
               <input className="input" value={form.username} onChange={(event) => setForm({ ...form, username: event.target.value })} placeholder="请输入账号" autoComplete="username" required />
             </Field>

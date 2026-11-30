@@ -5,7 +5,7 @@ import { randomBytes } from 'node:crypto'
 import net from 'node:net'
 import { once } from 'node:events'
 import { setTimeout as delay } from 'node:timers/promises'
-import { mkdtempSync, readFileSync, writeFileSync, existsSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, writeFileSync, existsSync, linkSync, symlinkSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -101,6 +101,35 @@ test('missing data directory fails before creating a database', t => {
   const dir = fixture(t)
   rejection(run(dir, prodBoot, undefined, { GML_DATA_DIR: '' }), 'DATA_DIRECTORY_REQUIRED')
   assert.equal(existsSync(path.join(dir, 'gml_cosmetic.db')), false)
+})
+
+test('account-set boot rejects a shared database before any migration or seed', t => {
+  const dir = fixture(t)
+  const food = path.join(dir, 'gml_food.db')
+  const cosmetic = path.join(dir, 'gml_cosmetic.db')
+  const alias = path.join(dir, 'other-name.db')
+  const demoBoot = "const {bootAll}=await import('./server/db/boot.js');bootAll()"
+  for (const [source, mode] of [[prodBoot, 'production'], [demoBoot, 'demo']]) {
+    for (const file of [food, path.join(dir, 'GML_FOOD.DB')]) {
+      rejection(run(dir, source, mode, { GML_DB: file }), 'ACCOUNT_SET_DB_COLLISION')
+      assert.equal(existsSync(file), false)
+    }
+    assert.equal(existsSync(food), false)
+  }
+
+  sentinel(dir)
+  const original = readFileSync(cosmetic)
+  for (const createAlias of [symlinkSync, linkSync]) {
+    createAlias(cosmetic, food)
+    rejection(run(dir, prodBoot, 'production'), 'ACCOUNT_SET_DB_COLLISION')
+    assert.deepEqual(readFileSync(cosmetic), original)
+    rmSync(food)
+  }
+
+  success(run(dir, prodBoot, 'production', { GML_DB: alias }))
+  assert.equal(existsSync(alias), true)
+  assert.equal(existsSync(food), true)
+  assert.deepEqual(readFileSync(cosmetic), original)
 })
 
 test('fresh production boot creates schema but no demo business rows or credentials; restart preserves data', t => {
