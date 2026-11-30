@@ -48,6 +48,7 @@ run(['scripts/gen-sbom.mjs', '--out', path.join(dest, 'release/sbom.cdx.json')])
 }
 copy('docs/本地交付', 'docs/本地交付')
 copy('docs/implementation', 'docs/implementation') // CHANGELOG.md 链接的 ADR、整改跟踪与开发进度；接收方也能重跑 gen-changelog --check
+if (fs.existsSync(path.join(ROOT, 'docs/design'))) copy('docs/design', 'docs/design') // 界面规范与当前开发验证记录
 copy('public/docs', '手册')
 const write = (file, content, mode = 0o644) => fs.writeFileSync(path.join(dest, file), content, { mode })
 for (const [file, command] of [['install.command', 'setup'], ['start.command', 'start'], ['backup.command', 'backup']]) {
@@ -76,6 +77,7 @@ const guide = `# 伴圆AI原生ERP 本地安装交付包
 
 - 安装手册：手册/install.html（可离线双击打开）
 - 操作手册：手册/manual.html
+- 统一操作指引：手册/suite.html（0.3.0-alpha.1开发预览）
 - 演示手册：手册/demo-flow.html（仅演示模式）
 - 开发与MCP接手：手册/dev.html
 - 可编辑原文：docs/本地交付/
