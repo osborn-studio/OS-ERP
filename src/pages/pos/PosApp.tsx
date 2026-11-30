@@ -18,10 +18,11 @@
  * 页面：PosApp（页面，未取到标题）
  */
 
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import api, { getUser } from '../../api/client'
+import api, { getAuthSnapshot, getUser, isCurrentSession } from '../../api/client'
 import { useAuth } from '../../store/auth'
+import { useAccountSets } from '../../hooks/account-sets'
 import { CapabilityStatus } from '../../components/CapabilityGate'
 import {
   Search, ShoppingBag, Package, LogOut, ClipboardList, Warehouse,
@@ -39,10 +40,32 @@ const CTX_TABS: string[] = ['cash', 'shift', 'storeop']
 /** 门店 POS 收银：独立触屏界面，本地单 + 日结上传总部 */
 export default function PosApp() {
   const nav = useNavigate()
-  const { token, user, login: authenticate, logout, sessionNotice } = useAuth()
+  const { token, user, industry: authIndustry, sessionRevision, loading: loginBusy, login: authenticate, logout, sessionNotice } = useAuth()
   const [ctx, setCtx] = useState<any>(null)
   const [ctxFailure, setCtxFailure] = useState<FetchFailure>({})
-  const [sp] = useSearchParams()
+  const [sp, setSp] = useSearchParams()
+  const requestedIndustry = sp.get('industry') || ''
+  const { accountSets, code, select, error: accountSetError, loading: accountSetsLoading, reload: reloadAccountSets } = useAccountSets(requestedIndustry || authIndustry)
+  const hasSession = Boolean(token && user)
+  const requestedAccountSet = accountSets.find(accountSet => accountSet.code === requestedIndustry)
+  const selectedAccountSet = accountSets.find(accountSet => accountSet.code === code)
+  // URL 只可选择服务端公开的账套；核验期间先不挂载旧账套的收银组件。
+  const checkingRequestedAccount = hasSession && Boolean(requestedIndustry) && requestedIndustry !== authIndustry && !requestedAccountSet && (accountSetsLoading || Boolean(accountSetError))
+  const switchingAccountSet = Boolean(requestedAccountSet && requestedAccountSet.code !== authIndustry)
+  const showLogin = !hasSession || switchingAccountSet
+  const contextSession = useMemo(() => getAuthSnapshot(), [token, sessionRevision, authIndustry])
+  const contextSessionRef = useRef<typeof contextSession | null>(null)
+  contextSessionRef.current = showLogin || checkingRequestedAccount ? null : contextSession
+  // 登录表单出现或会话改变后，旧收银请求的回调不能继续刷新上下文。
+  const reloadContext = useCallback(async () => {
+    if (contextSessionRef.current !== contextSession || !isCurrentSession(contextSession)) return
+    try {
+      const r: any = await api.get('/pos/context')
+      if (contextSessionRef.current === contextSession && isCurrentSession(contextSession)) { setCtx(r.data || r); setCtxFailure({}) }
+    } catch (error: any) {
+      if (contextSessionRef.current === contextSession && isCurrentSession(contextSession)) setCtxFailure(toFailure(error))
+    }
+  }, [contextSession])
   // 支持 /pos?tab=receive 直达指定页签（演示 / 分享链接）。
   // `close` 是老链接里的「日结上传」——批次 E 之后日结并入「交班核款」，
   // 这里保留别名做重定向，否则书签和截图脚本会打到一个空页签上。
@@ -61,21 +84,38 @@ export default function PosApp() {
   const [loginErr, setLoginErr] = useState('')
 
   const login = async () => {
+    if (loginBusy || accountSetsLoading || accountSetError || !selectedAccountSet || !u || !p) return
     try {
-      await authenticate(u, p)
+      await authenticate(u, p, selectedAccountSet.code)
       setP('')
       setLoginErr('')
+      // 登录选中的账套后移除一次性选择，保留 tab 等原链接参数。
+      setSp(previous => {
+        const next = new URLSearchParams(previous)
+        next.delete('industry')
+        return next
+      }, { replace: true })
     } catch (e: any) {
       setLoginErr(e.message || '登录失败')
     }
   }
 
   useEffect(() => {
-    if (!token) return
-    api.get('/pos/context').then((r: any) => { setCtx(r.data || r); setCtxFailure({}) }).catch((e: any) => setCtxFailure(toFailure(e)))
-  }, [token])
+    contextSessionRef.current = showLogin || checkingRequestedAccount ? null : contextSession
+    setCtx(null)
+    setCtxFailure({})
+    void reloadContext()
+    return () => { if (contextSessionRef.current === contextSession) contextSessionRef.current = null }
+  }, [contextSession, reloadContext, showLogin, checkingRequestedAccount])
 
-  if (!token || !user) {
+  if (checkingRequestedAccount) {
+    return <div className="suite-pos suite-pos-login min-h-screen bg-paper flex items-center justify-center p-4"><div role="status" className="text-center text-sm text-ink-600">
+      <p>{accountSetError ? '暂时无法确认集团账套，请重新加载。' : '正在确认集团账套…'}</p>
+      {accountSetError && <button type="button" className="btn mt-3" onClick={reloadAccountSets} disabled={accountSetsLoading || loginBusy}>重新加载</button>}
+    </div></div>
+  }
+
+  if (showLogin) {
     return (
       <div className="suite-pos suite-pos-login min-h-screen bg-paper flex items-center justify-center p-4">
         <div className="w-full max-w-sm bg-white rounded-xl border border-ink-300 p-6 shadow-sm">
@@ -83,15 +123,25 @@ export default function PosApp() {
             <div className="w-8 h-8 rounded-lg bg-brand-700 text-white flex items-center justify-center font-medium">P</div>
             <div className="text-[15px] font-medium text-ink-900 title-serif">门店收银 POS</div>
           </div>
-          <p className="text-[12px] text-ink-600 mb-5">请使用门店账号登录</p>
+          <p className="text-[12px] text-ink-600 mb-5">选择集团账套，使用门店账号登录</p>
           <CapabilityStatus />
-          <input className="input mb-2" aria-label="门店账号" autoComplete="username" placeholder="账号" value={u} onChange={(e) => setU(e.target.value)} autoFocus />
-          <input className="input mb-3" aria-label="门店密码" autoComplete="current-password" type="password" placeholder="密码" value={p}
-            onChange={(e) => setP(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && login()} />
-          {sessionNotice && <p role="status" className="mb-3 text-sm text-amber-700">{sessionNotice}</p>}
-          {loginErr && <div className="text-[12px] text-red-500 mb-2">{loginErr}</div>}
-          <button className="btn-primary w-full" onClick={login} disabled={!u || !p}>登录</button>
-          <button className="btn-ghost w-full mt-2" onClick={() => nav('/login')}>总部管理后台入口</button>
+          <form onSubmit={event => { event.preventDefault(); void login() }}>
+            <label className="block text-sm text-ink-700 mb-1" htmlFor="pos-account-set">集团账套</label>
+            <select id="pos-account-set" className="input mb-3" value={code} disabled={accountSetsLoading || loginBusy || Boolean(accountSetError) || !accountSets.length}
+              onChange={event => { select(event.target.value); setP(''); setLoginErr('') }} required>
+              {!accountSets.length && <option value="">{accountSetsLoading ? '正在加载集团账套…' : '暂无可用集团账套'}</option>}
+              {accountSets.map(accountSet => <option key={accountSet.code} value={accountSet.code}>{accountSet.accountSetName}</option>)}
+            </select>
+            {accountSetError && <div role="alert" className="mb-3 text-sm text-red-600">{typeof accountSetError === 'string' ? accountSetError : '暂时无法加载集团账套，请重试。'}<button type="button" className="link ml-2" onClick={reloadAccountSets} disabled={accountSetsLoading || loginBusy}>重新加载</button></div>}
+            <input className="input mb-2" aria-label="门店账号" autoComplete="username" placeholder="账号" value={u} onChange={(e) => setU(e.target.value)} autoFocus required />
+            <input className="input mb-3" aria-label="门店密码" autoComplete="current-password" type="password" placeholder="密码" value={p}
+              onChange={(e) => setP(e.target.value)} required />
+            {sessionNotice && <p role="status" className="mb-3 text-sm text-amber-700">{sessionNotice}</p>}
+            {switchingAccountSet && <p role="status" className="mb-3 text-sm text-ink-600">请登录所选集团账套，继续门店工作。</p>}
+            {loginErr && <div role="alert" className="text-[12px] text-red-500 mb-2">{loginErr}</div>}
+            <button type="submit" className="btn-primary w-full" disabled={!u || !p || !selectedAccountSet || accountSetsLoading || Boolean(accountSetError) || loginBusy} aria-busy={loginBusy || undefined}>{loginBusy ? '登录中…' : '登录'}</button>
+          </form>
+          <button type="button" className="btn-ghost w-full mt-2" onClick={() => nav('/login')}>总部管理后台入口</button>
         </div>
       </div>
     )
@@ -106,7 +156,7 @@ export default function PosApp() {
           <div className="min-w-0">
             <div className="text-[13px] font-medium truncate">{ctx?.store?.name || '门店'}</div>
             <div className="text-[11px] text-white/60 truncate">
-              {user?.name} · {ctx?.warehouse?.name || '—'}
+              {[user?.accountSetName, user?.name, ctx?.warehouse?.name || '—'].filter(Boolean).join(' · ')}
               {ctx?.shift ? ' · 营业中' : ' · 未开班'}
             </div>
           </div>
@@ -126,12 +176,12 @@ export default function PosApp() {
       <div className="flex-1 overflow-hidden">
         {isBlocked(ctxFailure) && CTX_TABS.includes(tab) && (
           <div className="p-3">
-            <ScopeBlocked failure={ctxFailure} onRetry={() => api.get('/pos/context').then((r: any) => { setCtx(r.data || r); setCtxFailure({}) }).catch((e: any) => setCtxFailure(toFailure(e)))} />
+            <ScopeBlocked failure={ctxFailure} onRetry={reloadContext} />
           </div>
         )}
         {!(isBlocked(ctxFailure) && CTX_TABS.includes(tab)) && <>
-        {tab === 'cash' && <Cashier ctx={ctx} onSynced={() => api.get('/pos/context').then((r: any) => setCtx(r.data || r))} />}
-        {tab === 'shift' && <ShiftCenter ctx={ctx} reloadCtx={() => api.get('/pos/context').then((r: any) => setCtx(r.data || r)).catch(() => {})} />}
+        {tab === 'cash' && <Cashier ctx={ctx} onSynced={reloadContext} />}
+        {tab === 'shift' && <ShiftCenter ctx={ctx} reloadCtx={reloadContext} />}
         {tab === 'drop' && <CashDropPanel />}
         {tab === 'storeop' && <StoreOps ctx={ctx} />}
         {tab === 'stock' && <StoreStock />}

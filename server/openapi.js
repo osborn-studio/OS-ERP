@@ -113,7 +113,7 @@ export function buildOpenApi() {
       }
     },
     '/api/auth/me': { get: { tags: ['认证'], summary: '当前登录用户', responses: { 200: jsonResp(null) } } },
-    '/api/auth/industries': { get: { tags: ['认证'], summary: '可选行业版本列表（登录页用，公开）', security: [], responses: { 200: jsonResp(null, '{ code, name, label } 数组') } } },
+    '/api/auth/industries': { get: { tags: ['认证'], summary: '账套目录（登录页用，公开）', security: [], responses: { 200: jsonResp(null, '{ code, accountSetName, visible, name, label } 数组') } } },
     '/api/auth/users': {
       get: { tags: ['认证'], summary: '用户列表（管理员）', parameters: [q('page', '页码'), q('pageSize', '每页条数'), q('keyword', '关键字')], responses: { 200: jsonResp(null) } },
       post: { tags: ['认证'], summary: '新建用户（管理员）', requestBody: body('UserCreate'), responses: { 200: jsonResp(null) } }

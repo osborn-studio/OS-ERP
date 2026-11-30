@@ -28,10 +28,11 @@
 
 import { requireDemoDatabase } from './runtime-policy.js'
 import { seedNow } from './seed-clock.js'
+import { INDUSTRIES } from './index.js'
 
 const INDUSTRY_TREES = {
   cosmetic: {
-    group: { code: 'ORG_HQ', name: '演示美妆连锁总部', short: '总部', region: '华东' },
+    group: { code: 'ORG_HQ', name: INDUSTRIES.cosmetic.accountSetName, short: '总部', region: '华东' },
     regions: [
       {
         code: 'ORG_RG_EC', name: '华东大区', region: '华东',
@@ -49,7 +50,7 @@ const INDUSTRY_TREES = {
     ]
   },
   food: {
-    group: { code: 'ORG_HQ', name: '演示连锁餐饮总部', short: '总部', region: '华东' },
+    group: { code: 'ORG_HQ', name: INDUSTRIES.food.accountSetName, short: '总部', region: '华东' },
     // 央厨（第三轮 B3）：总部下的仓库 + 生产车间，不独立核算。
     // warehouses 里的仓挂央厨组织，但 owner_org_id 归总部（央厨的货是总部的产权）。
     kitchen: { code: 'ORG_CK', name: '中央厨房', region: '华东', warehouses: ['WH90'] },

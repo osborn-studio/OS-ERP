@@ -374,7 +374,7 @@ export default function Roles() {
           <Card>
             <SectionTitle
               title="该角色登录后看到的菜单"
-              desc={`按「${industry === 'food' ? '连锁餐饮' : industry === 'apparel' ? '服装' : '美妆连锁'}」行业版本计算 · 与侧栏渲染同一条判据（menusForRole）`}
+              desc="预览该角色在当前账套可见的侧栏菜单。"
               right={<span className="text-[11px] text-ink-500 inline-flex items-center gap-1"><Eye size={12} /> 只读预览</span>}
             />
             <div className="flex flex-wrap gap-1.5">

@@ -91,6 +91,66 @@ test('/api, /api/meta/health, the AI manifest and MCP serverInfo report one vers
   assert.equal(serverInfo.build_sha, BUILD_SHA)
 })
 
+test('company account sets preserve legacy codes, bind sessions and audit login only in the selected database', { timeout: 180000 }, async t => {
+  const { request, dir } = await server(t, { GML_SESSION_TRANSPORT: 'cookie' })
+  const expected = { cosmetic: '丽人化妆品有限公司', food: '天意集团' }
+  const industries = await request('/api/auth/industries')
+  assert.equal(industries.status, 200)
+  const options = (await industries.json()).data
+  for (const option of options) assert.equal(typeof option.visible, 'boolean', 'legacy visibility remains explicit')
+  assert.deepEqual(options.filter(option => option.visible !== false).map(option => [option.code, option.accountSetName]).sort(), Object.entries(expected).sort())
+  assert.equal(options.find(option => option.code === 'apparel')?.visible, false, 'hidden apparel remains compatible')
+
+  const databases = Object.fromEntries(Object.keys(expected).map(code => [code,
+    new Database(path.join(dir, `gml_${code}.db`), { readonly: true, fileMustExist: true })
+  ]))
+  t.after(() => Object.values(databases).forEach(db => db.close()))
+  for (const [code, db] of Object.entries(databases)) {
+    assert.equal(db.prepare("SELECT name FROM orgs WHERE code = 'ORG_HQ' AND parent_id IS NULL").get()?.name, expected[code])
+  }
+  const loginCounts = () => Object.fromEntries(Object.entries(databases).map(([code, db]) => [code,
+    db.prepare("SELECT COUNT(*) AS count FROM audit_logs WHERE action='LOGIN' AND module='auth'").get().count
+  ]))
+  const assertIdentity = (data, code) => {
+    assert.equal(data.username, 'admin')
+    assert.equal(data.industry, code)
+    assert.equal(data.accountSetName, expected[code])
+  }
+  const login = async (code, previousCode, cookie) => {
+    const response = await request('/api/auth/login', 'POST', { username: 'admin', password: '12345', industry: code }, {
+      'x-industry': previousCode, ...(cookie ? { cookie } : {})
+    })
+    assert.equal(response.status, 200, `login to ${code} must ignore the previous account set`)
+    const result = (await response.json()).data
+    assert.equal(result.transport, 'cookie')
+    assert.equal(result.token, undefined, 'cookie login must not expose its JWT in JSON')
+    assertIdentity(result.user, code)
+    const sessionCookie = response.headers.getSetCookie().find(value => value.startsWith('gml_session='))?.split(';', 1)[0]
+    assert.ok(sessionCookie, 'successful cookie login must issue a session cookie')
+    return sessionCookie
+  }
+  const me = async (code, headers) => {
+    const response = await request('/api/auth/me', 'GET', undefined, headers)
+    assert.equal(response.status, 200)
+    assertIdentity((await response.json()).data, code)
+  }
+
+  const before = loginCounts()
+  const cosmeticCookie = await login('cosmetic', 'food')
+  assert.deepEqual(loginCounts(), { cosmetic: before.cosmetic + 1, food: before.food })
+  await me('cosmetic', { cookie: cosmeticCookie, 'x-industry': 'food' })
+
+  // Both the old header and an actual old HttpOnly session accompany the second login.
+  // Reading audit counts through read-only connections catches accidental use of the old request context.
+  const foodCookie = await login('food', 'cosmetic', cosmeticCookie)
+  assert.deepEqual(loginCounts(), { cosmetic: before.cosmetic + 1, food: before.food + 1 })
+  await me('food', { cookie: foodCookie, 'x-industry': 'cosmetic' })
+
+  // Bearer transport remains accepted and its signed account set wins over a different cookie/header.
+  const cosmeticToken = decodeURIComponent(cosmeticCookie.slice('gml_session='.length))
+  await me('cosmetic', { authorization: `Bearer ${cosmeticToken}`, cookie: foodCookie, 'x-industry': 'food' })
+})
+
 test('mall order cancel returns the persisted status', { timeout: 180000 }, async t => {
   const { request, dir } = await server(t)
   const phone = `139${String(randomInt(0, 1e8)).padStart(8, '0')}`

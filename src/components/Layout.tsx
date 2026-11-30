@@ -328,7 +328,7 @@ export default function Layout() {
   const results = searchWorkspaceEntries(entries, query)
   const recentKey = `suite:erp:recent:${encodeURIComponent(String(user?.id || user?.username || 'anonymous'))}:${industry}`
   const recent = recentWorkspaceEntries(JSON.stringify(recentPaths), entries)
-  const industryLabel = user?.industryName ? `${user.industryName}版` : industry === 'food' ? '连锁餐饮版' : industry === 'apparel' ? '服装版（开发中）' : '美妆连锁版'
+  const accountSetName = user?.accountSetName
   const inactiveKey = Array.isArray(user?.roles_inactive) ? user.roles_inactive.join(',') : ''
   const [dismissedNotice, setDismissedNotice] = useState('')
   const showRoleNotice = user?.notice_code === 'ROLE_INACTIVE_NOTICE' && !!user?.notice_message && dismissedNotice !== inactiveKey
@@ -474,7 +474,7 @@ export default function Layout() {
                 <span className="hidden sm:block text-left"><span className="block text-[13px] font-medium">{user?.name}</span><span className="block text-[11px] text-ink-600">{ROLE_LABEL[user?.role] || user?.role}</span></span><ChevronDown size={14} />
               </button>
               {userMenu && <div role="menu" aria-label="账号操作" className="absolute right-0 top-12 w-48 rounded-lg border border-ink-200 bg-white shadow-soft py-1 z-50">
-                <div className="px-3 py-2 text-xs text-ink-600 border-b border-ink-100">{user?.username} · {industryLabel}</div>
+                <div className="px-3 py-2 text-xs text-ink-600 border-b border-ink-100">{user?.username}{accountSetName && ` · ${accountSetName}`}</div>
                 <button type="button" role="menuitem" className="w-full text-left px-3 py-2.5 text-[13px] hover:bg-ink-50" onClick={() => { setUserMenu(false); setChangingPassword(true) }}>修改密码</button>
                 <button type="button" role="menuitem" className="w-full text-left px-3 py-2.5 text-[13px] hover:bg-ink-50 flex items-center gap-2" disabled={loggingOut} onClick={async () => { setLoggingOut(true); try { await logout() } finally { setLoggingOut(false) } }}><LogOut size={14} />{loggingOut ? '正在退出…' : '退出全部会话'}</button>
               </div>}
@@ -482,7 +482,12 @@ export default function Layout() {
           </div>
         </header>
         <div className="suite-scope-bar">
-          <div className="flex items-center gap-2 flex-wrap"><span className="suite-scope-chip">{industryLabel}</span><span className="text-xs text-ink-600">当前身份：{ROLE_LABEL[user?.role] || user?.role}</span>{isDemo && <span className="tag bg-amber-50 text-amber-700">演示环境 · 虚构数据</span>}</div>
+          <div className="flex items-center gap-2 flex-wrap">
+            {accountSetName && <span className="suite-scope-chip" data-testid="current-account-set">{accountSetName}</span>}
+            {!loggingOut && <NavLink to="/login" className="link text-xs whitespace-nowrap">切换账套</NavLink>}
+            <span className="text-xs text-ink-600">当前身份：{ROLE_LABEL[user?.role] || user?.role}</span>
+            {isDemo && <span className="tag bg-amber-50 text-amber-700">演示环境 · 虚构数据</span>}
+          </div>
           <NavLink to="/system/my-scope" className="link text-xs whitespace-nowrap">我的数据范围 <span aria-hidden="true">→</span></NavLink>
         </div>
         {recent.length > 1 && <nav className="suite-recent-links" aria-label="最近使用"><span className="text-xs text-ink-600 shrink-0">最近使用</span>{recent.map((entry) => <NavLink key={entry.path} to={entry.path} end className="text-xs whitespace-nowrap" aria-label={`最近使用：${entry.title}`}>{entry.title}</NavLink>)}</nav>}

@@ -27,25 +27,14 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 export const ROOT_DIR = path.resolve(__dirname, '../..')
 export const DATA_DIR = process.env.GML_DATA_DIR || path.join(ROOT_DIR, 'data')
 
-// ============ 多行业（多版本）============
-// 同一套表结构，按行业各自独立一份数据库文件；行业由登录时选择决定。
-//
-// ⚠️ `label` 是**界面上给客户看的名字**，`name` 是拼句子用的短名（`${name}行业`）。
-//    两个字段都给齐，是因为界面上一会儿要"连锁餐饮版"（卡片标题），
-//    一会儿要"连锁餐饮行业"（正文），只有一个字段时必然有一处读着别扭。
-// ⚠️ 服装版**不再写"暂缓"**（客户 2026-10-17 口径：写"开发中"）。
-//    "暂缓"给人的信号是"这个行业不做了"，而实际状态是"功能在补、演示可用"——
-//    这两个信号对客户的决策完全不同，不能混用同一个词。
-// `visible` = **是否在入口页 / 登录页展示**。它和"这个行业能不能用"是两件事：
-//   · `visible: false` —— 前端不展示（客户 2026-10-17 口径："索性不要显示服装版了"）；
-//   · 定义与库**全部保留** —— `normalizeIndustry('apparel')` 照样合法，接口/演示/自动化仍可用；
-//     将来要放出来，只改这一个布尔值，**不需要动任何别的代码**。
-// 为什么不做成"删掉 apparel"：删掉是不可逆的（迁移、数据、测试、脚本都得跟着改），
-// 而客户说的是"现在不要显示" —— 将来一定会再要，删除是把未来的成本提前付掉。
+// ============ 公司账套 ============
+// 每套账使用独立数据库。code 保留原协议与文件映射，accountSetName 用于登录和当前账套。
+// name/label 是历史行业说明，继续供原接口和运维脚本读取。
+// visible 只控制用户能否在登录页选择。内部服装测试库仍保留稳定的 code。
 export const INDUSTRIES = {
-  cosmetic: { code: 'cosmetic', name: '美妆连锁', label: '美妆连锁版', visible: true, db: 'gml_cosmetic.db' },
-  food: { code: 'food', name: '连锁餐饮', label: '连锁餐饮版', visible: true, db: 'gml_food.db' },
-  apparel: { code: 'apparel', name: '服装', label: '服装版（开发中）', visible: false, db: 'gml_apparel.db' }
+  cosmetic: { code: 'cosmetic', name: '美妆连锁', label: '美妆连锁版', accountSetName: '丽人化妆品有限公司', visible: true, db: 'gml_cosmetic.db' },
+  food: { code: 'food', name: '连锁餐饮', label: '连锁餐饮版', accountSetName: '天意集团', visible: true, db: 'gml_food.db' },
+  apparel: { code: 'apparel', name: '服装', label: '服装版（开发中）', accountSetName: '服装测试账套', visible: false, db: 'gml_apparel.db' }
 }
 export const DEFAULT_INDUSTRY = 'cosmetic'
 

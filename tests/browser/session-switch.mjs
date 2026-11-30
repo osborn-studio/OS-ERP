@@ -58,7 +58,7 @@ export async function runSessionSwitchChecks(browser, base) {
         }
         switch (url.pathname) {
           case '/api': return send({ runtime_mode: 'test', capabilities: Object.fromEntries(['public_mall', 'qimen_gateway', 'oms_simulation', 'im_connector', 'agent_access'].map(id => [id, { enabled: true }])) })
-          case '/api/auth/industries': return send([{ code: 'cosmetic', label: '美妆连锁版', name: '美妆连锁' }])
+          case '/api/auth/industries': return send([{ code: 'cosmetic', accountSetName: '丽人化妆品有限公司', visible: true }])
           case '/api/auth/me': counts.me++; return send(user(actor))
           case '/api/auth/login': {
             const requested = route.request().postDataJSON().username

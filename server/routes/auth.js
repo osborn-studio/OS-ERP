@@ -15,7 +15,7 @@
 
 import { Router } from 'express'
 import bcrypt from 'bcryptjs'
-import { getDb, getDbFor, INDUSTRIES, DEFAULT_INDUSTRY, normalizeIndustry } from '../db/index.js'
+import { getDb, getDbFor, INDUSTRIES, DEFAULT_INDUSTRY, normalizeIndustry, runWithIndustry } from '../db/index.js'
 import { ok, fail, bizFail, wrap, pageParams, paged, failFromError } from '../lib/http.js'
 import { issueSessionCookies, clearSessionCookies, sessionTransport, crossSiteBrowserRequest } from '../middleware/session-transport.js'
 import { signToken, JWT_SECRET, requireAuth, requireRole, ROLES, userPermissions, resolveOrgScope, permContext, roleInactiveNotice, splitRolesByStatus } from '../middleware/auth.js'
@@ -41,6 +41,7 @@ r.post(
     // 原来这里自己又抄了一遍 `INDUSTRIES[industry] ? industry : DEFAULT_INDUSTRY`
     // —— 同一个判据两份实现，以后只会改一处。
     const code = normalizeIndustry(industry)
+    const { name: industryName, label: industryLabel, accountSetName } = INDUSTRIES[code]
     const normalizedUsername = username.trim()
     let attempt
     try { attempt = consumeLoginAttempt({ industry: code, username: normalizedUsername, ip: req.ip }) } catch (e) {
@@ -59,15 +60,19 @@ r.post(
       if (!matches || !user || user.status !== 'active' || user.password_hash !== before.password_hash || user.auth_version !== before.auth_version) return loginFailed(res)
       db.prepare("UPDATE users SET last_login_at=datetime('now','localtime') WHERE id=?").run(user.id)
       const token = signToken(user, code)
-      audit({ user: { uid: user.id, name: user.name }, ip: req.ip }, { action: 'LOGIN', module: 'auth', entity: 'user', entityId: user.id, detail: code })
+      // 登录请求的 header 或旧 cookie 仍可能指向上一账套，审计跟随本次已验证的目标账套。
+      runWithIndustry(code, () => audit({ user: { uid: user.id, name: user.name }, ip: req.ip }, {
+        action: 'LOGIN', module: 'auth', entity: 'user', entityId: user.id, detail: code
+      }))
       succeeded = true
       // cookie 传输（ADR-0036）：JWT 只进 HttpOnly Cookie，不出现在响应体；bearer 模式原样返回 token
       const viaCookie = issueSessionCookies(req, res, token, JWT_SECRET)
       return ok(res, {
         ...(viaCookie ? { transport: 'cookie' } : { token }),
         industry: code,
-        industryName: INDUSTRIES[code].name,
-        industryLabel: INDUSTRIES[code].label,
+        industryName,
+        industryLabel,
+        accountSetName,
         user: {
           id: user.id,
           username: user.username,
@@ -78,7 +83,8 @@ r.post(
           dealer_id: user.dealer_id,
           store_id: user.store_id,
           industry: code,
-          industryName: INDUSTRIES[code].name
+          industryName,
+          accountSetName
         },
         // AF10：停用角色的披露。登录**不**因此拒绝（不新增 4xx）：账号本身仍有效，只是权限变少；
         // 拒绝会让管理员停用一个角色就把持有它的人整号锁在门外（连看提示、改密码都做不到），而权限门本来就逐请求拒绝。
@@ -89,12 +95,9 @@ r.post(
   })
 )
 
-// 可选行业列表（登录页用，公开）
-// `visible` 一起下发：前端按它决定"展示哪几个行业卡"。
-// **不过滤**是故意的 —— 过滤会让"后台还留着服装版"这件事在接口上消失，
-// 而客户要的正是"后台留着、页面不显示"。展示由前端决定，可用性由后端决定，两者分开。
+// 登录的账套目录。保留旧字段及隐藏测试账套的标记，兼容已有客户端。
 r.get('/industries', (_req, res) =>
-  ok(res, Object.values(INDUSTRIES).map((x) => ({ code: x.code, name: x.name, label: x.label, visible: x.visible !== false })))
+  ok(res, Object.values(INDUSTRIES).map(({ code, name, label, accountSetName, visible }) => ({ code, name, label, accountSetName, visible: visible !== false })))
 )
 
 r.get(
@@ -110,6 +113,8 @@ r.get(
       ? db.prepare('SELECT id, code, name, short_name, type, level, path, currency, region FROM orgs WHERE id=?').get(u.org_id)
       : null
     const scope = resolveOrgScope(db, { uid: u.id, role: u.role })
+    const industry = typeof req.user.industry === 'string' && Object.hasOwn(INDUSTRIES, req.user.industry)
+      ? req.user.industry : DEFAULT_INDUSTRY
     return ok(res, {
       ...u,
       roleName: ROLES[u.role] || u.role,
@@ -122,15 +127,9 @@ r.get(
         orgCount: scope.orgIds ? scope.orgIds.length : null,
         dealerId: scope.dealerId ?? null
       },
-      // ⚠️ 索引前先确认是**字符串**：`INDUSTRIES[value]` 会对非字符串值做 ToPropertyKey 强制转换，
-      // 而 `{toString:null}` 这类**令牌载荷**会让这次转换**抛 TypeError** ——
-      // 即"在错误路径上又抛一次"（本线刚修的那类形态；实测：对象令牌打到 `/api/auth/me` ⇒ 500）。
-      // 令牌里的行业已在 `server/index.js` 的中间件校验过（非法即 400）⇒ 这里是**纵深防御**，
-      // 免得将来某条新路径又把它带到这行。
-      industry: typeof req.user.industry === 'string' ? req.user.industry : DEFAULT_INDUSTRY,
-      industryName:
-        (typeof req.user.industry === 'string' && INDUSTRIES[req.user.industry]?.name) ||
-        INDUSTRIES[DEFAULT_INDUSTRY].name
+      industry,
+      industryName: INDUSTRIES[industry].name,
+      accountSetName: INDUSTRIES[industry].accountSetName
     })
   })
 )

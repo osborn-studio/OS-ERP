@@ -58,7 +58,11 @@ async function fixture({ mode = 'production', role = 'admin', signedIn = true } 
     }
     if (pathname === '/api/auth/me') return respond({ ...user, orgScope: { scope: 'all' }, permissions: role === 'admin' ? ['system.mcp.manage', 'system.im.view', 'system.im.sync'] : [] })
     if (pathname === '/api/auth/logout-all') return state.logoutFailure ? route.abort('failed') : respond({ revoked: true })
-    if (pathname === '/api/auth/industries') return respond([{ code: 'cosmetic', label: '美妆连锁版', visible: true }])
+    if (pathname === '/api/auth/industries') return respond([
+      { code: 'cosmetic', accountSetName: '丽人化妆品有限公司', visible: true },
+      { code: 'food', accountSetName: '天意集团', visible: true },
+      { code: 'apparel', accountSetName: '服装测试账套', visible: false }
+    ])
     if (pathname === '/api/oms/platforms') return respond([{ id: 1, name: 'Test platform', status: 'active', sync_order: 1, sync_stock: 1 }])
     if (pathname === '/api/oms/orders') return respond({ list: [{ id: 1, platform_order_no: 'TEST-ORDER', status: 'pending', pay_amount: 1 }], total: 1 })
     if (pathname === '/api/im/status') return respond({ platforms: [], maps: {} })
@@ -89,6 +93,9 @@ try {
     const f = await fixture({ signedIn: false })
     try {
       await f.goto('/login'); await f.settled()
+      await f.page.getByRole('radio', { name: '丽人化妆品有限公司' }).waitFor()
+      assert.equal(await f.page.getByRole('radio', { name: '天意集团' }).count(), 1)
+      assert.equal(await f.page.getByRole('radio', { name: '服装测试账套' }).count(), 0)
       assert.equal(await f.page.getByPlaceholder('请输入账号').inputValue(), '')
       assert.equal(await f.page.locator('input[type="password"]').inputValue(), '')
       assert.doesNotMatch(await f.page.locator('body').innerText(), /演示角色|演示环境|store01|12345|MCP 全面开放|种单据全部开放 MCP/)

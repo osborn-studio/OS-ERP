@@ -129,7 +129,7 @@ export default function Partners() {
     <div>
       <h1 className="text-[17px] font-medium text-slate-800 mb-1">{showDealer ? '供应商 / 经销商' : '供应商'}</h1>
       <p className="text-[12px] text-slate-400 mb-3">
-        {showDealer ? '采购上游与分销下游的合作方主数据' : '采购上游的合作方主数据（本行业版本为总部直营，无经销商）'}
+        {showDealer ? '采购上游与分销下游的合作方主数据' : '采购上游的合作方主数据'}
       </p>
       {showDealer && (
         <Card pad={false}>
