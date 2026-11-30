@@ -50,7 +50,7 @@ async function login(username, password) {
   return { token: j.data.token, user: j.data.user }
 }
 
-const STORE = await login('store01', '123456')
+const STORE = await login('store01', '12345')
 const ADMIN = await login('admin', '12345')
 console.log(`登录成功：门店 ${STORE.user?.name}（store_id=${STORE.user?.store_id}）｜总部 ${ADMIN.user?.name}`)
 

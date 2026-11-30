@@ -17,6 +17,7 @@ import { Field, toast } from '../components/ui'
 import { PRODUCT_NAME, PRODUCT_SUBTITLE, PRODUCT_GLYPH } from '../constants/brand'
 import { PlayCircle, BookOpen, Monitor, Users2 } from 'lucide-react'
 import { useAccountSets } from '../hooks/account-sets'
+import { hasDealer } from '../constants/capabilities'
 
 const COVER_TITLE = '新一代 AI 驱动 ERP'
 
@@ -26,19 +27,21 @@ export default function Login({ dealerEntry = false }: { dealerEntry?: boolean }
   const nav = useNavigate()
   const [params] = useSearchParams()
   const [form, setForm] = useState({ username: '', password: '' })
+  const [loginError, setLoginError] = useState('')
   const { accountSets, code, select, error, loading: loadingSets, reload } = useAccountSets(params.get('industry') || industry, { dealerOnly: dealerEntry })
   const dealerPortalAvailable = accountSets.some((accountSet) => accountSet.code === code && accountSet.dealerPortal === true)
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!code || loadingSets || error || loading) return
+    setLoginError('')
     try {
       const u = await login(form.username, form.password, code, dealerEntry ? 'dealer' : undefined)
       toast('登录成功')
-      const destination = u?.role === 'dealer' ? '/order-center' : u?.role === 'store' ? '/pos' : '/'
+      const destination = u?.primary_role_inactive ? '/' : u?.role === 'dealer' && hasDealer(code) ? '/order-center' : u?.role === 'store' ? '/pos' : '/'
       nav(destination, { replace: true })
     } catch (err: any) {
-      toast(err.message || '登录失败', 'error')
+      setLoginError(err.message || '登录失败')
     }
   }
 
@@ -86,6 +89,7 @@ export default function Login({ dealerEntry = false }: { dealerEntry?: boolean }
                 onChange={(event) => {
                   select(event.target.value)
                   setForm((value) => ({ ...value, password: '' }))
+                  setLoginError('')
                 }}
                 required
               >
@@ -102,6 +106,7 @@ export default function Login({ dealerEntry = false }: { dealerEntry?: boolean }
             <Field label="密码" required>
               <input className="input" type="password" value={form.password} onChange={(event) => setForm({ ...form, password: event.target.value })} placeholder="请输入密码" autoComplete="current-password" required />
             </Field>
+            {loginError && <p role="alert" className="text-sm text-red-700">{loginError}</p>}
             <button type="submit" className="btn-primary w-full !h-10 mt-1" disabled={loading || loadingSets || !!error || !code} aria-busy={loading || undefined}>{loading ? '登录中…' : '登录'}</button>
             {!dealerEntry && token && !loading && <Link className="link self-center text-sm" to="/">返回当前账套</Link>}
           </form>

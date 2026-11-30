@@ -196,7 +196,13 @@ export default function Roles() {
     }
   }
 
-  const menus = current ? menusForRole(current.code, industry || 'cosmetic', enabled) : []
+  const previewAccount = current && !['store', 'dealer'].includes(current.code) ? {
+    role: current.code,
+    permissions: roleInactive ? [] : [...draft],
+    primary_role_inactive: roleInactive,
+    orgScope: { scope: current.data_scope }
+  } : undefined
+  const menus = current ? menusForRole(current.code, industry || 'cosmetic', enabled, previewAccount) : []
 
   return (
     <div className="space-y-3">

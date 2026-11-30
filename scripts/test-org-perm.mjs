@@ -100,13 +100,13 @@ const get = (p, tk) => fetch(`${BASE}${p}`, { headers: tk ? { Authorization: `Be
 // ---------- 3. 多角色对比 ----------
 const accounts = [
   ['admin', '12345', '系统管理员'],
-  ['purchase', '123456', '采购员'],
-  ['warehouse', '123456', '仓管员'],
-  ['sales', '123456', '销售员'],
-  ['finance', '123456', '财务'],
-  ['store01', '123456', '店长'],
-  ['dealer01', '123456', '经销商'],
-  ['viewer', '123456', '访客']
+  ['purchase', '12345', '采购员'],
+  ['warehouse', '12345', '仓管员'],
+  ['sales', '12345', '销售员'],
+  ['finance', '12345', '财务'],
+  ['store01', '12345', '店长'],
+  ['dealer01', '12345', '经销商'],
+  ['viewer', '12345', '访客']
 ]
 
 console.log(['账号'.padEnd(10), '角色名'.padEnd(12), '权限数'.padEnd(8), '可见组织'.padEnd(10), '数据范围'.padEnd(10), '所属组织'].join(''))

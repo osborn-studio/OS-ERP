@@ -7,7 +7,7 @@
  *     页面戳文案匹配 /数据截至 \d\d:\d\d:\d\d（缓存 30 s）/，data-cached-at 等于四个响应里**最早**的 cached_at（页面不会比任何一块数据更新）；
  *   · 点"刷新"：四个接口各再发一次请求并返回 200；戳不早于刷新前（命中缓存则不变、失效则前进），页面没有未捕获错误；
  *   · 一次真实写入（库存调整）之后再点"刷新"：summary 的 cached_at 前进（缓存被写入失效），页面戳随之前进或不变但不倒退，且等于四个新响应中最早的一个；
- *   · 无全局数据范围账号（role=purchase, data_scope=org）：看板接口 403（GLOBAL_DATA_FORBIDDEN）；路由把它重定向到采购工作台，
+ *   · 无全局数据范围账号（role=purchase, data_scope=org）：看板接口 403（GLOBAL_DATA_FORBIDDEN）；首页展示采购工作台，
  *     根本不挂载看板——没有任何看板请求、没有戳、没有刷新按钮。
  * 账号密码随机，不打印；外部请求一律拦截并计数，必须为 0。
  * 浏览器部分只在 Linux 托管 CI 运行，未执行前不得称"浏览器场景已通过"。
@@ -116,7 +116,7 @@ try {
     assert.deepEqual(errors, [])
   })
 
-  await step('restricted account: the API is 403 and the router never mounts the dashboard (redirect, no request, no stamp, no refresh)', async () => {
+  await step('restricted account: the API is 403 and the role workspace never mounts the global dashboard', async () => {
     const plain = await createAccount(api, adminToken, 'dc_plain', 'purchase', { data_scope: 'org' })
     const direct = await api('/api/dashboard/summary', { token: plain.token })
     assert.equal(direct.status, 403)
@@ -124,7 +124,9 @@ try {
     const dashRequests = []
     page.on('request', (r) => { if (new URL(r.url()).pathname.startsWith('/api/dashboard/')) dashRequests.push(r.url()) })
     await page.goto(new URL('/', base).href)
-    await page.waitForURL((u) => u.pathname === '/purchase/workbench')
+    await page.getByRole('heading', { name: '采购工作台', exact: true }).waitFor()
+    await page.waitForURL((u) => u.pathname === '/')
+    assert.equal(await page.getByRole('navigation', { name: '岗位常用任务' }).getByRole('link', { name: /采购对账/ }).count(), 1)
     await page.waitForLoadState('networkidle')
     assert.deepEqual(dashRequests, [], 'a restricted account must not even request dashboard data')
     assert.equal(await page.getByTestId('dashboard-cache-stamp').count(), 0)

@@ -500,20 +500,19 @@ export function seedAll({ silent = true } = {}) {
   const insUser = db.prepare(
     'INSERT INTO users (username,password_hash,name,role,dept,phone,dealer_id,store_id) VALUES (?,?,?,?,?,?,?,?)'
   )
-  const pwd = (p) => bcrypt.hashSync(p, 10)
-  insUser.run('admin', pwd('12345'), '系统管理员', 'admin', '信息中心', '13800000001', null, null)
-  insUser.run('purchase', pwd('123456'), '刘采购', 'purchase', '采购部', '13800000002', null, null)
-  insUser.run('sales', pwd('123456'), '秦销售', 'sales', '销售部', '13800000003', null, null)
-  insUser.run('warehouse', pwd('123456'), '沈仓管', 'warehouse', '仓储部', '13800000004', null, null)
-  insUser.run('finance', pwd('123456'), '钱财务', 'finance', '财务部', '13800000005', null, null)
-  insUser.run('viewer', pwd('123456'), '访客演示', 'viewer', '访客', '13800000006', null, null)
+  const demoPasswordHash = () => bcrypt.hashSync('12345', 10)
+  insUser.run('admin', demoPasswordHash(), '系统管理员', 'admin', '信息中心', '13800000001', null, null)
+  insUser.run('purchase', demoPasswordHash(), '刘采购', 'purchase', '采购部', '13800000002', null, null)
+  insUser.run('sales', demoPasswordHash(), '秦销售', 'sales', '销售部', '13800000003', null, null)
+  insUser.run('warehouse', demoPasswordHash(), '沈仓管', 'warehouse', '仓储部', '13800000004', null, null)
+  insUser.run('finance', demoPasswordHash(), '钱财务', 'finance', '财务部', '13800000005', null, null)
+  insUser.run('viewer', demoPasswordHash(), '访客演示', 'viewer', '访客', '13800000006', null, null)
   // 供应链主管（`scm`，角色由迁移 049 建立）：客户 2026-10-17 指定的演示角色之一。
   // 为什么不能复用 `purchase` 或 `boss`：前者只管采购、后者是"全公司只读 + 关键审批"，
   // 而"供应链主管"是**一个人管采购 + 库存 + 生产 + 质检**。角色语义不同，混用会让菜单与权限两头对不上。
-  insUser.run('scm', pwd('123456'), '周供应链', 'scm', '供应链中心', '13800000007', null, null)
-  // 老板/总经理：演示里用来讲"只看不改 + 关键审批"。登录页有对应角色卡，
-  // **卡片点得开就必须有账号** —— 否则演示现场点一下报"用户不存在"，比不给卡片更糟。
-  insUser.run('boss', pwd('123456'), '总经理', 'boss', '总经办', '13800000008', null, null)
+  insUser.run('scm', demoPasswordHash(), '周供应链', 'scm', '供应链中心', '13800000007', null, null)
+  // 老板/总经理：经营查询和授权审批使用独立账号。
+  insUser.run('boss', demoPasswordHash(), '总经理', 'boss', '总经办', '13800000008', null, null)
   log('用户 8 个')
 
   // ---------- 品牌 / 品类 ----------
@@ -650,7 +649,7 @@ export function seedAll({ silent = true } = {}) {
   for (let si = 0; si < STORES.length; si++) {
     const no = String(si + 1).padStart(2, '0')
     insUser.run(
-      `store${no}`, pwd('123456'), STORES[si][6], 'store', '门店',
+      `store${no}`, demoPasswordHash(), STORES[si][6], 'store', '门店',
       '13800138' + String(10 + si).padStart(2, '0'), null, storeIds[si]
     )
   }
@@ -730,8 +729,7 @@ export function seedAll({ silent = true } = {}) {
   log('货位 %d 个', WAREHOUSES.length * 8)
 
   // ---------- 经销商/门店演示账号 ----------
-  insUser.run('dealer01', pwd('123456'), DEALER_SEEDS[0][0].slice(0, 6) + '账号', 'dealer', '经销商', '13900000001', dealerIds[0], null)
-  log('绑定演示账号 dealer01 / store01~store05')
+  insUser.run('dealer01', demoPasswordHash(), DEALER_SEEDS[0][0].slice(0, 6) + '账号', 'dealer', '经销商', '13900000001', dealerIds[0], null)
 
   // ================= 库存与单据 =================
   // 隔离仓（不合格品仓 / 待检品仓）**不参与演示铺货**：它们是空的隔离区，

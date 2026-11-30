@@ -15,7 +15,7 @@
 
 import { runtimeMode } from '../runtime.js'
 import jwt from 'jsonwebtoken'
-import { getDb, DEFAULT_INDUSTRY, assertIndustry, getCurrentIndustry } from '../db/index.js'
+import { getDb, DEFAULT_INDUSTRY, INDUSTRIES, assertIndustry, getCurrentIndustry } from '../db/index.js'
 import { fail, bizFail } from '../lib/http.js'
 import { sessionCookieToken, needsCsrf, csrfValid, clearSessionCookies } from './session-transport.js'
 
@@ -197,6 +197,11 @@ export const ROLES = {
   viewer: '只读访客'
 }
 
+/** 收起不适用于当前演示账套的身份，存量业务记录仍用于数据回溯。 */
+export function isDemoRoleAvailable(industry, role) {
+  return role !== 'dealer' || INDUSTRIES[industry]?.dealerPortal !== false || runtimeMode() !== 'demo'
+}
+
 // ============================================================
 // 两套凭据靠 **audience** 分开，验签各自要求自己的那一半
 // ============================================================
@@ -306,6 +311,7 @@ export function requireAuth(req, res, next) {
       )
       .get(p.uid)
     if (!u || u.status !== 'active' || u.auth_version !== p.auth_version) return revoked()
+    if (!isDemoRoleAvailable(p.industry, u.role)) return revoked()
     if ((u.role === 'dealer' && !u.dealer_id) || (u.role === 'store' && !u.store_id)) {
       return fail(res, '当前账号未绑定业务主体，请联系管理员', 403, 'SUBJECT_BINDING_REQUIRED')
     }

@@ -186,6 +186,8 @@ const DECLARED = [
   'server/lib/purchase-reconciliation.js',
   'server/db/migrations/076_purchase_reconciliations.cjs',
   'src/pages/purchase/Reconciliations.tsx',
+  'src/components/RoleWorkspace.tsx',
+  'src/constants/role-workspaces.ts',
   // 审批域组织范围（ADR-0037）
   'tests/slow/approval-scope.test.mjs',
   'tests/purchase-action-scope.test.mjs',

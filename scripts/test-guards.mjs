@@ -321,11 +321,11 @@ function forgeNoAud(payload) {
 }
 
 const adminJwt = await loginAs('admin', '12345')
-const viewerJwt = await loginAs('viewer', '123456')
-const purchaseJwt = await loginAs('purchase', '123456')
-const salesJwt = await loginAs('sales', '123456')
-const warehouseJwt = await loginAs('warehouse', '123456')
-const financeJwt = await loginAs('finance', '123456')
+const viewerJwt = await loginAs('viewer', '12345')
+const purchaseJwt = await loginAs('purchase', '12345')
+const salesJwt = await loginAs('sales', '12345')
+const warehouseJwt = await loginAs('warehouse', '12345')
+const financeJwt = await loginAs('finance', '12345')
 ok('角色账号全部登录成功', !!(adminJwt && viewerJwt && purchaseJwt && salesJwt && warehouseJwt && financeJwt))
 
 const tokStoreA = forge({ uid: makeProbeUser({ username: 'guard_store_a', role: 'store', storeId: soStore.store_id }), username: 'guard_store_a', role: 'store', name: '守卫·门店A' })

@@ -26,21 +26,17 @@ import {
 } from 'recharts'
 import { useFetch, Card, StatCard, SectionTitle, Status, fmtMoney, fmtInt, fmtPct } from '../components/ui'
 import { useAuth } from '../store/auth'
-import { useRuntimeCapabilities } from '../store/runtime-capabilities'
 import { hasDealer } from '../constants/capabilities'
 import { selectCacheStamp } from '../utils/cache-stamp'
-import { workspaceNavigationForRole } from '../components/Layout'
+import RoleWorkspace from '../components/RoleWorkspace'
+import type { WorkspaceAccount } from '../constants/role-workspaces'
 
 const PIE_COLORS = ['#2568a6', '#1d9e75', '#7f77dd', '#d85a30', '#ba7517', '#d4537e', '#5f5e5a']
 
-export default function Dashboard() {
+export default function Dashboard({ account }: { account: WorkspaceAccount }) {
   // 经销商只有美妆 / 服装有；连锁餐饮看这一块等于看一个永远为空的榜单
-  const { industry, user } = useAuth()
-  const { enabled } = useRuntimeCapabilities()
+  const { industry } = useAuth()
   const showDealer = hasDealer(industry)
-  const shortcutPaths = ['/purchase/workbench', '/sales/orders', '/inventory/stocks', '/finance/receivables', '/master/products', '/system/approval']
-  const shortcuts = workspaceNavigationForRole(user?.role || 'viewer', industry, enabled)
-    .filter((entry) => shortcutPaths.includes(entry.path)).sort((a, b) => shortcutPaths.indexOf(a.path) - shortcutPaths.indexOf(b.path))
   const { data: s, stamp: sStamp, reload: reloadSummary, loading: sLoading, error: sErr, errorStatus: sStatus } = useFetch<any>('/dashboard/summary')
   const { data: trend, stamp: trendStamp, reload: reloadTrend, loading: trendLoading, error: trendErr } = useFetch<any[]>('/dashboard/trend', { days: 30 })
   const { data: channel, reload: reloadChannel } = useFetch<any>('/dashboard/channel', { days: 90 })
@@ -116,19 +112,7 @@ export default function Dashboard() {
         />
       </div>
 
-      {shortcuts.length > 0 && (
-        <Card>
-          <SectionTitle title="常用功能" />
-          <nav className="grid grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6 gap-2" aria-label="常用功能">
-            {shortcuts.map((entry) => (
-              <Link key={entry.path} to={entry.path} className="flex min-h-9 items-center justify-between gap-2 rounded-md border border-ink-200 px-3 py-1.5 text-[13px] text-ink-900 hover:border-brand-300 hover:bg-brand-50">
-                {entry.title}
-                <ChevronRight size={14} aria-hidden="true" className="shrink-0 text-ink-600" />
-              </Link>
-            ))}
-          </nav>
-        </Card>
-      )}
+      <RoleWorkspace account={account} industry={industry} compact />
 
       <Card>
         <SectionTitle title="待办事项" />

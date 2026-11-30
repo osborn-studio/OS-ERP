@@ -241,7 +241,7 @@ test('purchase reconciliation verifies document differences and daily net amount
   const a = await f.account('recon_fin_a', 'finance', { data_scope: 'org', org_id: seats(f.db)[0].org_id })
   const b = await f.account('recon_fin_b', 'finance', { data_scope: 'org', org_id: seats(f.db)[1].org_id })
   const viewer = await f.account('recon_viewer', 'viewer', { data_scope: 'org', org_id: seats(f.db)[0].org_id })
-  const dealer = await f.login('dealer01', '123456')
+  const dealer = await f.login('dealer01', '12345')
   const options = okData(await f.api(`${route}/options`, { token: a.token }))
   assert.deepEqual(options.warehouses.map((row) => row.id).sort(), f.db.prepare('SELECT id FROM warehouses WHERE org_id=?').all(seats(f.db)[0].org_id).map((row) => row.id).sort())
   assert.equal(options.can_edit, true)

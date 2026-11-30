@@ -122,7 +122,18 @@ const ADMIT_LABEL: Record<string, string> = {
 }
 
 export default function OrderCenter() {
-  const [tab, setTab] = useState('overview')
+  const { user } = useAuth()
+  const dealer = user?.role === 'dealer'
+  const store = user?.role === 'store'
+  const external = dealer || store
+  const [tab, setTab] = useState(external ? 'orders' : 'overview')
+  const tabs = [
+    { key: 'overview', label: external ? '我的订货概况' : '总览' },
+    { key: 'orders', label: external ? '我的订货单' : '订货单' },
+    { key: 'customers', label: external ? '我的交易档案' : '订货方' },
+    { key: 'statements', label: external ? '我的对账单' : '对账' },
+    ...(!external ? [{ key: 'flow', label: '业务流与规则' }] : [])
+  ]
 
   return (
     <div>
@@ -132,18 +143,12 @@ export default function OrderCenter() {
           订货中心
         </h1>
         <p className="text-[12.5px] text-slate-400 mt-1">
-          门店要货与经销商订货的统一入口 —— 按客户取价 · 下单前校验授信与可售 · 条件审批 · 智能分仓 · 在线对账
+          {dealer ? '经销商工作台 · 本公司订货、收货与对账' : store ? '门店订货 · 本店补货、收货与对账' : '跟进门店要货、渠道订货和对账'}
         </p>
       </div>
 
       <Tabs
-        tabs={[
-          { key: 'overview', label: '总览' },
-          { key: 'orders', label: '订货单' },
-          { key: 'customers', label: '订货方' },
-          { key: 'statements', label: '对账' },
-          { key: 'flow', label: '业务流与规则' }
-        ]}
+        tabs={tabs}
         value={tab}
         onChange={setTab}
       />

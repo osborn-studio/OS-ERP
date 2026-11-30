@@ -154,7 +154,7 @@ export default function PosApp() {
         <div className="flex items-center gap-2 min-w-0">
           <div className="w-7 h-7 rounded bg-white/15 flex items-center justify-center text-[12px] shrink-0">P</div>
           <div className="min-w-0">
-            <div className="text-[13px] font-medium truncate">{ctx?.store?.name || '门店'}</div>
+            <div className="text-[13px] font-medium truncate">{ctx?.store?.name ? `${ctx.store.name} · 门店工作台` : '门店工作台'}</div>
             <div className="text-[11px] text-white/60 truncate">
               {[user?.accountSetName, user?.name, ctx?.warehouse?.name || '—'].filter(Boolean).join(' · ')}
               {ctx?.shift ? ' · 营业中' : ' · 未开班'}

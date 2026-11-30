@@ -18,7 +18,7 @@ import bcrypt from 'bcryptjs'
 import { getDb, getDbFor, INDUSTRIES, DEFAULT_INDUSTRY, normalizeIndustry, runWithIndustry } from '../db/index.js'
 import { ok, fail, bizFail, wrap, pageParams, paged, failFromError } from '../lib/http.js'
 import { issueSessionCookies, clearSessionCookies, sessionTransport, crossSiteBrowserRequest } from '../middleware/session-transport.js'
-import { signToken, JWT_SECRET, requireAuth, requireRole, ROLES, userPermissions, resolveOrgScope, permContext, roleInactiveNotice, splitRolesByStatus } from '../middleware/auth.js'
+import { signToken, JWT_SECRET, requireAuth, requireRole, ROLES, isDemoRoleAvailable, userPermissions, resolveOrgScope, permContext, roleInactiveNotice, splitRolesByStatus } from '../middleware/auth.js'
 import { audit } from '../middleware/audit.js'
 import { createAccount, updateAccount, changePassword, logoutAll, replaceRolePermissions, roleDeactivationImpact, deactivateRole, activateRole } from '../lib/account-security.js'
 import { consumeLoginAttempt } from '../lib/login-throttle.js'
@@ -58,7 +58,7 @@ r.post(
       const matches = await bcrypt.compare(password, before?.password_hash || DUMMY_PASSWORD_HASH)
       const user = before ? db.prepare('SELECT * FROM users WHERE id=?').get(before.id) : null
       if (!matches || !user || user.status !== 'active' || user.password_hash !== before.password_hash || user.auth_version !== before.auth_version) return loginFailed(res)
-      if (portal === 'dealer' && (!dealerPortal || user.role !== 'dealer' || !user.dealer_id)) return loginFailed(res)
+      if (!isDemoRoleAvailable(code, user.role) || (portal === 'dealer' && (!dealerPortal || user.role !== 'dealer' || !user.dealer_id))) return loginFailed(res)
       db.prepare("UPDATE users SET last_login_at=datetime('now','localtime') WHERE id=?").run(user.id)
       const token = signToken(user, code)
       // 登录请求的 header 或旧 cookie 仍可能指向上一账套，审计跟随本次已验证的目标账套。

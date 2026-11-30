@@ -181,12 +181,12 @@ async function approve(token, cfmToken) {
 const selfApprove = await approve(jwt, cfm)
 ok('申请人本人不能批准自己的确认单（403）', selfApprove.status === 403, JSON.stringify(selfApprove.body).slice(0, 140))
 
-const viewerJwt = await loginAs('viewer', '123456')
+const viewerJwt = await loginAs('viewer', '12345')
 const viewerApprove = await approve(viewerJwt, cfm)
 ok('viewer 无确认权限，批准被拒（403）', viewerApprove.status === 403, JSON.stringify(viewerApprove.body).slice(0, 140))
 
 // 换一个**有确认权限、且不是申请人**的账号来批
-const financeJwt = await loginAs('finance', '123456')
+const financeJwt = await loginAs('finance', '12345')
 const appr = await approve(financeJwt, cfm)
 ok('由他人人工确认成功', appr.body?.data?.status === 'confirmed', JSON.stringify(appr.body).slice(0, 140))
 

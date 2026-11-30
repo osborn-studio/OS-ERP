@@ -124,7 +124,7 @@ try {
         f.state.pending = true
         await f.goto('/pos')
         await f.page.getByRole('button', { name: '登录', exact: true }).waitFor()
-        assert.doesNotMatch(await f.page.locator('body').innerText(), /store01|123456/)
+        assert.doesNotMatch(await f.page.locator('body').innerText(), /store01|12345/)
         assert.equal(await f.page.getByPlaceholder('账号', { exact: true }).inputValue(), '')
         assert.equal(await f.page.getByPlaceholder('密码', { exact: true }).inputValue(), '')
         for (let i = 0; i < 100 && !f.state.release; i++) await new Promise(resolve => setTimeout(resolve, 10))
@@ -132,7 +132,7 @@ try {
         f.state.pending = false; f.state.release()
         if (mode === 'unknown') await f.page.getByText(/暂时无法确认功能可用性/).waitFor()
         else await f.page.getByTestId('capability-status').waitFor({ state: 'hidden' })
-        assert.doesNotMatch(await f.page.locator('body').innerText(), /store01|123456/)
+        assert.doesNotMatch(await f.page.locator('body').innerText(), /store01|12345/)
         assert.equal(await f.page.getByPlaceholder('账号', { exact: true }).inputValue(), '')
         assert.equal(await f.page.getByPlaceholder('密码', { exact: true }).inputValue(), '')
       } finally { await f.close() }

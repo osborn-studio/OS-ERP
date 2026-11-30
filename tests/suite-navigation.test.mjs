@@ -12,6 +12,10 @@ const code = ts.transpileModule(readFileSync(new URL('../src/utils/workspace-nav
   compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.ESNext }
 }).outputText
 const { workspaceEntries, searchWorkspaceEntries, currentWorkspaceEntry, recentWorkspaceEntries } = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`)
+const profiles = ts.transpileModule(readFileSync(new URL('../src/constants/role-workspaces.ts', import.meta.url), 'utf8'), {
+  compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.ESNext }
+}).outputText
+const { roleWorkspace, canOpenWorkspaceTask } = await import(`data:text/javascript;base64,${Buffer.from(profiles).toString('base64')}`)
 const allowed = workspaceEntries([
   { key: 'home', label: '经营看板', path: '/' },
   { key: 'stock', label: '存货管理', children: [{ key: 'stocks', label: '库存查询', path: '/inventory/stocks' }] },
@@ -38,4 +42,16 @@ test('old or tampered recents cannot restore unavailable functions or external l
   assert.deepEqual(recentWorkspaceEntries(raw, allowed.filter((entry) => entry.path === '/')), [])
   assert.deepEqual(recentWorkspaceEntries('{broken', allowed), [])
   assert.deepEqual(recentWorkspaceEntries('{"path":"/dealers"}', allowed), [])
+})
+
+test('role workspaces use effective permissions and tailor supply-chain focus to each account set', () => {
+  const scm = { role: 'scm', orgScope: { scope: 'all' }, permissions: ['purchase.order.view', 'order.view', 'inventory.stock.view'] }
+  assert.deepEqual(roleWorkspace(scm, 'cosmetic').tasks.map(task => task.path), ['/purchase/workbench', '/purchase/reconciliations', '/inventory/availability'])
+  assert.deepEqual(roleWorkspace(scm, 'food').tasks.map(task => task.path), ['/purchase/workbench', '/order-center', '/inventory/alerts', '/purchase/reconciliations'])
+  assert.equal(canOpenWorkspaceTask('/system/users', scm), false)
+
+  const secondary = { role: 'purchase', primary_role_inactive: true, orgScope: { scope: 'org' }, permissions: ['finance.voucher.view', 'finance.receipt.view'] }
+  assert.deepEqual(roleWorkspace(secondary, 'food').tasks.map(task => task.path), ['/finance/receivables'])
+  assert.equal(roleWorkspace({ ...secondary, orgScope: { scope: 'none' } }, 'food').tasks.length, 0)
+  assert.equal(roleWorkspace({ role: 'dealer', dealer_id: 1, permissions: ['order.view'] }, 'food').tasks.length, 0)
 })

@@ -31,6 +31,7 @@ import { workspaceEntries, searchWorkspaceEntries, currentWorkspaceEntry, recent
 import { useRuntimeCapabilities, type RuntimeCapability } from '../store/runtime-capabilities'
 import { CapabilityStatus } from './CapabilityGate'
 import { hasDealer } from '../constants/capabilities'
+import { canOpenWorkspaceTask, type WorkspaceAccount } from '../constants/role-workspaces'
 import ChangePasswordDialog from './ChangePasswordDialog'
 
 /**
@@ -85,7 +86,7 @@ const rolesOf = (...groups: string[]) => [...new Set(groups.flatMap((g) => ROLE_
 /** 菜单表：**导出**给「角色与权限」页做"这个角色能看到哪些菜单"的预览 ——
  *  预览必须与真实渲染同源，否则那一页会变成"说明书和实物不一致"。 */
 export const MENUS: MenuItem[] = [
-  { key: 'dashboard', label: '经营看板', icon: LayoutDashboard, path: '/' },
+  { key: 'dashboard', label: '工作台', icon: LayoutDashboard, path: '/' },
   { key: 'ai', label: 'AI 数据承接台', icon: Sparkles, path: '/ai', roles: rolesOf('exec', 'supply', 'sell', 'money', 'viewer') },
   // 订货中心：门店要货与经销商订货的统一入口（模块 12A）
   { key: 'order-center', label: '订货中心', icon: ShoppingBag, path: '/order-center', roles: rolesOf('exec', 'supply', 'sell', 'shop', 'dealer') },
@@ -271,20 +272,22 @@ function inIndustry(industries: string[] | undefined, industry: string) {
  * 两个维度都在这里判，页面里不要再写一遍 —— 否则"某个入口在別处漏出来"就是必然。
  */
 /** 对外导出：某角色在某行业下能看到的菜单（角色权限页的预览用，与真实渲染同一条判据） */
-export function menusForRole(role: string, industry: string, enabled: (id: RuntimeCapability) => boolean = () => false): { key: string; label: string; children?: { key: string; label: string }[] }[] {
-  return filterMenus(role, industry, MENUS, enabled).map((m) => ({
+export function menusForRole(role: string, industry: string, enabled: (id: RuntimeCapability) => boolean = () => false, account?: WorkspaceAccount): { key: string; label: string; children?: { key: string; label: string }[] }[] {
+  return filterMenus(role, industry, MENUS, enabled, account).map((m) => ({
     key: m.key,
     label: m.label,
     children: m.children ? m.children.map((c) => ({ key: c.key, label: c.label })) : undefined
   }))
 }
 
-function filterMenus(role: string, industry: string, menus: MenuItem[], enabled: (id: RuntimeCapability) => boolean): MenuItem[] {
+function filterMenus(role: string, industry: string, menus: MenuItem[], enabled: (id: RuntimeCapability) => boolean, account?: WorkspaceAccount): MenuItem[] {
+  const permitted = (path?: string) => !path || !account || canOpenWorkspaceTask(path, account)
   const out: MenuItem[] = []
   for (const m of menus) {
-    if (!canSee(m.roles, role) || !inIndustry(m.industries, industry) || (m.capability && !enabled(m.capability))) continue
+    if (m.key === 'order-center' && role === 'dealer' && !hasDealer(industry)) continue
+    if (!canSee(m.roles, role) || !inIndustry(m.industries, industry) || (m.capability && !enabled(m.capability)) || !permitted(m.path)) continue
     if (m.children) {
-      const ch = m.children.filter((c) => canSee(c.roles, role) && inIndustry(c.industries, industry) && (!c.capability || enabled(c.capability)))
+      const ch = m.children.filter((c) => canSee(c.roles, role) && inIndustry(c.industries, industry) && (!c.capability || enabled(c.capability)) && permitted(c.path))
         .map((c) => c.key === 'partners' && !hasDealer(industry) ? { ...c, label: '供应商' } : c)
       if (!ch.length) continue
       out.push({ ...m, children: ch })
@@ -293,11 +296,6 @@ function filterMenus(role: string, industry: string, menus: MenuItem[], enabled:
     }
   }
   return out
-}
-
-/** 与侧栏同源的工作台快捷入口；不会扩大当前身份的菜单范围。 */
-export function workspaceNavigationForRole(role: string, industry: string, enabled: (id: RuntimeCapability) => boolean = () => false) {
-  return workspaceEntries(filterMenus(role, industry, MENUS, enabled))
 }
 
 export default function Layout() {
@@ -323,13 +321,15 @@ export default function Layout() {
   const drawerFocusTargetRef = useRef<'trigger' | 'main' | null>(null)
   const drawerFocusStateRef = useRef({ drawer, searchOpen })
   drawerFocusStateRef.current = { drawer, searchOpen }
-  const menus = filterMenus(user?.role || 'viewer', industry, MENUS, enabled)
+  const verified = Array.isArray(user?.permissions) ? user : undefined
+  const menus = filterMenus(user?.role || 'viewer', industry, MENUS, enabled, verified)
   const entries = workspaceEntries(menus)
   const current = currentWorkspaceEntry(entries, loc.pathname)
   const results = searchWorkspaceEntries(entries, query)
   const recentKey = `suite:erp:recent:${encodeURIComponent(String(user?.id || user?.username || 'anonymous'))}:${industry}`
   const recent = recentWorkspaceEntries(JSON.stringify(recentPaths), entries)
   const accountSetName = user?.accountSetName
+  const roleName = user?.roleName || ROLE_LABEL[user?.role] || user?.role
   const inactiveKey = Array.isArray(user?.roles_inactive) ? user.roles_inactive.join(',') : ''
   const [dismissedNotice, setDismissedNotice] = useState('')
   const showRoleNotice = user?.notice_code === 'ROLE_INACTIVE_NOTICE' && !!user?.notice_message && dismissedNotice !== inactiveKey
@@ -472,7 +472,7 @@ export default function Layout() {
             <div className="relative" ref={userMenuRef}>
               <button type="button" className="suite-user-button" aria-haspopup="menu" aria-expanded={userMenu} onClick={() => setUserMenu((value) => !value)}>
                 <span className="w-8 h-8 rounded-full bg-brand-50 text-brand-700 flex items-center justify-center font-semibold">{(user?.name || 'U').slice(0, 1)}</span>
-                <span className="hidden sm:block text-left"><span className="block text-[13px] font-medium">{user?.name}</span><span className="block text-[11px] text-ink-600">{ROLE_LABEL[user?.role] || user?.role}</span></span><ChevronDown size={14} />
+                <span className="hidden sm:block text-left"><span className="block text-[13px] font-medium">{user?.name}</span><span className="block text-[11px] text-ink-600">{roleName}</span></span><ChevronDown size={14} />
               </button>
               {userMenu && <div role="menu" aria-label="账号操作" className="absolute right-0 top-12 w-48 rounded-lg border border-ink-200 bg-white shadow-soft py-1 z-50">
                 <div className="px-3 py-2 text-xs text-ink-600 border-b border-ink-100">{user?.username}{accountSetName && ` · ${accountSetName}`}</div>
@@ -486,7 +486,7 @@ export default function Layout() {
           <div className="flex items-center gap-2 flex-wrap">
             {accountSetName && <span className="suite-scope-chip" data-testid="current-account-set">{accountSetName}</span>}
             {!loggingOut && <NavLink to="/login" className="link text-xs whitespace-nowrap">切换账套</NavLink>}
-            <span className="text-xs text-ink-600">当前身份：{ROLE_LABEL[user?.role] || user?.role}</span>
+            <span className="text-xs text-ink-600">当前身份：{roleName}</span>
             {isDemo && <span className="tag bg-amber-50 text-amber-700">演示环境 · 虚构数据</span>}
           </div>
           <NavLink to="/system/my-scope" className="link text-xs whitespace-nowrap">我的数据范围 <span aria-hidden="true">→</span></NavLink>

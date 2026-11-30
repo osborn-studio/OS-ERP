@@ -10,6 +10,8 @@ import net from 'node:net'
 import { fileURLToPath } from 'node:url'
 import { setTimeout as delay } from 'node:timers/promises'
 import Database from 'better-sqlite3'
+import jwt from 'jsonwebtoken'
+import { BACK_AUD } from '../server/middleware/auth.js'
 import { VERSION, buildSha, versionInfo } from '../server/version.js'
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url))
@@ -161,7 +163,7 @@ test('company account sets preserve legacy codes, bind sessions and audit login 
   await me('food', { cookie: foodCookie })
 
   const dealerLogin = await request('/api/auth/login', 'POST', {
-    username: 'dealer01', password: '123456', industry: 'cosmetic', portal: 'dealer'
+    username: 'dealer01', password: '12345', industry: 'cosmetic', portal: 'dealer'
   }, { cookie: foodCookie })
   assert.equal(dealerLogin.status, 200)
   const dealer = (await dealerLogin.json()).data.user
@@ -175,6 +177,41 @@ test('company account sets preserve legacy codes, bind sessions and audit login 
   assert.deepEqual((await dealerCustomers.json()).data.list.map(customer => [customer.source_type, customer.source_id]), [['dealer', dealer.dealer_id]])
   const headquarters = await request('/api/dealers/overview', 'GET', undefined, { cookie: dealerCookie })
   assert.equal(headquarters.status, 403)
+})
+
+test('both demo account sets use the common initial password, with dealer access only in cosmetic', { timeout: 180000 }, async t => {
+  const secret = randomBytes(32).toString('hex')
+  const { request, dir } = await server(t, { GML_RUNTIME_MODE: 'demo', GML_JWT_SECRET: secret })
+
+  for (const code of ['cosmetic', 'food']) {
+    const db = new Database(path.join(dir, `gml_${code}.db`), { readonly: true, fileMustExist: true })
+    try {
+      const accounts = db.prepare("SELECT id,username,role,auth_version FROM users WHERE status='active' ORDER BY id").all()
+      assert.ok(accounts.some(user => user.role === 'store'), `${code} seeded store accounts`)
+      assert.ok(accounts.some(user => user.role === 'dealer'), `${code} retains dealer history`)
+
+      for (const user of accounts) {
+        const response = await request('/api/auth/login', 'POST', { username: user.username, password: '12345', industry: code })
+        if (code === 'food' && user.role === 'dealer') {
+          assert.equal(response.status, 401, 'ordinary login rejects legacy food dealer')
+          const portal = await request('/api/auth/login', 'POST', { username: user.username, password: '12345', industry: code, portal: 'dealer' })
+          assert.equal(portal.status, 401, 'dedicated login rejects legacy food dealer')
+          const priorSession = jwt.sign({ uid: user.id, auth_version: user.auth_version, industry: code }, secret, { audience: BACK_AUD, expiresIn: '1m' })
+          const me = await request('/api/auth/me', 'GET', undefined, { authorization: `Bearer ${priorSession}` })
+          assert.equal(me.status, 401, 'any existing dealer session is revoked immediately')
+          assert.equal((await me.json()).error, 'SESSION_REVOKED')
+          continue
+        }
+        assert.equal(response.status, 200, `${code}/${user.username} authenticates with the common password`)
+        const { data } = await response.json()
+        assert.equal(data.user.role, user.role)
+        assert.equal(data.user.industry, code)
+      }
+
+      const oldPassword = await request('/api/auth/login', 'POST', { username: 'purchase', password: '123456', industry: code })
+      assert.equal(oldPassword.status, 401)
+    } finally { db.close() }
+  }
 })
 
 test('mall order cancel returns the persisted status', { timeout: 180000 }, async t => {

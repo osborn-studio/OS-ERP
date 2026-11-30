@@ -144,7 +144,7 @@ const R = []
 const ok = (n, cond, d) => R.push({ n, ok: !!cond, d: String(d) })
 
 const adminJwt = await login('admin', '12345')
-const whJwt = await login('warehouse', '123456')
+const whJwt = await login('warehouse', '12345')
 const uidOf = (u) => db.prepare('SELECT id FROM users WHERE username=?').get(u)?.id ?? null
 const tkAdmin = createToken(db, { name: `VP·admin${Date.now()}`, industry: INDUSTRY, ownerUserId: uidOf('admin'), scopes: 'read,write,danger' }).token
 const tkWh = createToken(db, { name: `VP·wh${Date.now()}`, industry: INDUSTRY, ownerUserId: uidOf('warehouse'), scopes: 'read,write,danger' }).token
@@ -262,7 +262,7 @@ const mkInv = async (invoiceNo, qty, orderItemId) => {
     token: adminJwt,
     body: { supplier_id: sup.supplier_id, warehouse_id: wh.id, order_date: '2026-10-16', items: [{ sku_id: sup.sku_id, qty: 1, price: sup.price, tax_rate: 13 }] }
   })
-  const purchaseJwt = await login('purchase', '123456')
+  const purchaseJwt = await login('purchase', '12345')
   const r = await api('POST', `/api/purchase/orders/${c.body?.data?.id}/status`, { token: purchaseJwt, body: { action: 'submit' } })
   ok('E1 HTTP purchase（有 purchase.order.edit）提交 → 200', r.status === 200 && r.body?.data?.status === 'submitted', `http=${r.status}`)
 }

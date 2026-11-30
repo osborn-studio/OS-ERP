@@ -251,9 +251,9 @@ const mcpData = (r) => {
 const loginAs = async (u, p) => (await api('POST', '/api/auth/login', { body: { username: u, password: p, industry: INDUSTRY } })).body?.data?.token || null
 
 const adminJwt = await loginAs('admin', '12345')
-const purchaseJwt = await loginAs('purchase', '123456')
-const salesJwt = await loginAs('sales', '123456')
-const financeJwt = await loginAs('finance', '123456')
+const purchaseJwt = await loginAs('purchase', '12345')
+const salesJwt = await loginAs('sales', '12345')
+const financeJwt = await loginAs('finance', '12345')
 ok('角色账号登录成功（admin / purchase / sales / finance）', !!(adminJwt && purchaseJwt && salesJwt && financeJwt))
 
 /**
