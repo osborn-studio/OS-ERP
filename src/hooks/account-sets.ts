@@ -7,15 +7,20 @@
 import { useState } from 'react'
 import { useFetch } from '../components/ui'
 
-type AccountSet = { code: string; accountSetName: string; visible: boolean }
+type AccountSet = { code: string; accountSetName: string; visible: boolean; dealerPortal?: boolean }
 
-export function useAccountSets(preferred: string, active = true) {
+export function useAccountSets(preferred: string, { dealerOnly = false } = {}) {
   const [chosen, select] = useState('')
-  const { data, loading, error, reload } = useFetch<AccountSet[]>(active ? '/auth/industries' : null)
+  const { data, loading, error, reload } = useFetch<AccountSet[]>('/auth/industries')
   const accountSets = Array.isArray(data)
-    ? data.filter((item) => item.visible !== false && typeof item.code === 'string' && typeof item.accountSetName === 'string' && item.accountSetName.trim())
+    ? data.filter((item) => (
+      item.visible !== false &&
+      typeof item.code === 'string' &&
+      typeof item.accountSetName === 'string' && item.accountSetName.trim() &&
+      (!dealerOnly || item.dealerPortal === true)
+    ))
     : []
   const code = [chosen, preferred].find((value) => accountSets.some((item) => item.code === value)) || accountSets[0]?.code || ''
-  const pending = active && (loading || (!data && !error))
+  const pending = loading || (!data && !error)
   return { accountSets, code, select, error, loading: pending, reload }
 }

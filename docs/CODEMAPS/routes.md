@@ -94,25 +94,25 @@
 | 处理器 | 方法 | 路径 | 分类 | 中间件链 | 调用的 lib 函数 | 处理器内 SQL 表 | 经 lib 触达的表 |
 |---|---|---|---|---|---|---|---|
 | `auth.js:31` | POST | `/api/auth/login` | NO_AUTH | （无） | lib/login-throttle.js: consumeLoginAttempt | users | audit_logs, login_throttle_buckets, login_throttle_meta |
-| `auth.js:99` | GET | `/api/auth/industries` | NO_AUTH | （无） | — | — | — |
-| `auth.js:103` | GET | `/api/auth/me` | AUTH_ONLY | requireAuth | — | orgs, users | permissions, role_permissions, roles, user_roles |
-| `auth.js:137` | GET | `/api/auth/roles` | AUTH_ONLY | requireAuth | — | — | users |
-| `auth.js:143` | GET | `/api/auth/users` | GATED | requireAuth → requireRole | — | dealers, roles, stores, users | — |
-| `auth.js:168` | POST | `/api/auth/users` | GATED | requireAuth → requireRole | lib/account-security.js: createAccount | — | audit_logs, roles, user_orgs, user_roles, users |
-| `auth.js:175` | PUT | `/api/auth/users/:id` | GATED | requireAuth → requireRole | lib/account-security.js: updateAccount | — | agent_tokens, audit_logs, roles, user_orgs, user_roles, users |
-| `auth.js:182` | POST | `/api/auth/change-password` | AUTH_ONLY | requireAuth | lib/account-security.js: changePassword | — | audit_logs, users |
-| `auth.js:192` | POST | `/api/auth/logout-all` | AUTH_ONLY | requireAuth | lib/account-security.js: logoutAll | — | audit_logs, users |
-| `auth.js:202` | GET | `/api/auth/audit-logs` | GATED | requireAuth → requireRole | — | audit_logs | roles, users |
-| `auth.js:220` | GET | `/api/auth/org-tree` | AUTH_ONLY | requireAuth | — | dealers, orgs | roles, users |
-| `auth.js:262` | GET | `/api/auth/permissions` | AUTH_ONLY | requireAuth | — | permissions | users |
-| `auth.js:274` | GET | `/api/auth/my-permissions` | AUTH_ONLY | requireAuth | — | — | orgs, permissions, role_permissions, roles, user_roles, users |
-| `auth.js:377` | GET | `/api/auth/my-scope` | AUTH_ONLY | requireAuth | — | dealers, orgs, roles, stores, users | role_permissions, user_roles |
-| `auth.js:384` | GET | `/api/auth/roles-permissions` | GATED | requireAuth → requireRole | — | role_permissions, roles | users |
-| `auth.js:400` | PUT | `/api/auth/roles/:code/permissions` | GATED | requireAuth → requireRole | lib/account-security.js: replaceRolePermissions | — | audit_logs, permissions, role_permissions, roles, user_roles, users |
-| `auth.js:408` | GET | `/api/auth/roles/:code/deactivation-impact` | GATED | requireAuth → requireRole | lib/account-security.js: roleDeactivationImpact | — | roles, user_roles, users |
-| `auth.js:416` | POST | `/api/auth/roles/:code/deactivate` | GATED | requireAuth → requireRole | lib/account-security.js: deactivateRole | — | audit_logs, roles, user_roles, users |
-| `auth.js:424` | POST | `/api/auth/roles/:code/activate` | GATED | requireAuth → requireRole | lib/account-security.js: activateRole | — | audit_logs, roles, user_roles, users |
-| `auth.js:437` | GET | `/api/auth/orgs` | AUTH_ONLY | requireAuth | — | dealers, orgs | roles, users |
+| `auth.js:100` | GET | `/api/auth/industries` | NO_AUTH | （无） | — | — | — |
+| `auth.js:104` | GET | `/api/auth/me` | AUTH_ONLY | requireAuth | — | orgs, users | permissions, role_permissions, roles, user_roles |
+| `auth.js:138` | GET | `/api/auth/roles` | AUTH_ONLY | requireAuth | — | — | users |
+| `auth.js:144` | GET | `/api/auth/users` | GATED | requireAuth → requireRole | — | dealers, roles, stores, users | — |
+| `auth.js:169` | POST | `/api/auth/users` | GATED | requireAuth → requireRole | lib/account-security.js: createAccount | — | audit_logs, roles, user_orgs, user_roles, users |
+| `auth.js:176` | PUT | `/api/auth/users/:id` | GATED | requireAuth → requireRole | lib/account-security.js: updateAccount | — | agent_tokens, audit_logs, roles, user_orgs, user_roles, users |
+| `auth.js:183` | POST | `/api/auth/change-password` | AUTH_ONLY | requireAuth | lib/account-security.js: changePassword | — | audit_logs, users |
+| `auth.js:193` | POST | `/api/auth/logout-all` | AUTH_ONLY | requireAuth | lib/account-security.js: logoutAll | — | audit_logs, users |
+| `auth.js:203` | GET | `/api/auth/audit-logs` | GATED | requireAuth → requireRole | — | audit_logs | roles, users |
+| `auth.js:221` | GET | `/api/auth/org-tree` | AUTH_ONLY | requireAuth | — | dealers, orgs | roles, users |
+| `auth.js:263` | GET | `/api/auth/permissions` | AUTH_ONLY | requireAuth | — | permissions | users |
+| `auth.js:275` | GET | `/api/auth/my-permissions` | AUTH_ONLY | requireAuth | — | — | orgs, permissions, role_permissions, roles, user_roles, users |
+| `auth.js:378` | GET | `/api/auth/my-scope` | AUTH_ONLY | requireAuth | — | dealers, orgs, roles, stores, users | role_permissions, user_roles |
+| `auth.js:385` | GET | `/api/auth/roles-permissions` | GATED | requireAuth → requireRole | — | role_permissions, roles | users |
+| `auth.js:401` | PUT | `/api/auth/roles/:code/permissions` | GATED | requireAuth → requireRole | lib/account-security.js: replaceRolePermissions | — | audit_logs, permissions, role_permissions, roles, user_roles, users |
+| `auth.js:409` | GET | `/api/auth/roles/:code/deactivation-impact` | GATED | requireAuth → requireRole | lib/account-security.js: roleDeactivationImpact | — | roles, user_roles, users |
+| `auth.js:417` | POST | `/api/auth/roles/:code/deactivate` | GATED | requireAuth → requireRole | lib/account-security.js: deactivateRole | — | audit_logs, roles, user_roles, users |
+| `auth.js:425` | POST | `/api/auth/roles/:code/activate` | GATED | requireAuth → requireRole | lib/account-security.js: activateRole | — | audit_logs, roles, user_roles, users |
+| `auth.js:438` | GET | `/api/auth/orgs` | AUTH_ONLY | requireAuth | — | dealers, orgs | roles, users |
 
 ## server/routes/costing.js
 

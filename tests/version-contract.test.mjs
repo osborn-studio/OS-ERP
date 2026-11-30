@@ -99,6 +99,7 @@ test('company account sets preserve legacy codes, bind sessions and audit login 
   const options = (await industries.json()).data
   for (const option of options) assert.equal(typeof option.visible, 'boolean', 'legacy visibility remains explicit')
   assert.deepEqual(options.filter(option => option.visible !== false).map(option => [option.code, option.accountSetName]).sort(), Object.entries(expected).sort())
+  assert.deepEqual(options.filter(option => option.visible && option.dealerPortal).map(option => option.code), ['cosmetic'])
   assert.equal(options.find(option => option.code === 'apparel')?.visible, false, 'hidden apparel remains compatible')
 
   const databases = Object.fromEntries(Object.keys(expected).map(code => [code,
@@ -149,6 +150,31 @@ test('company account sets preserve legacy codes, bind sessions and audit login 
   // Bearer transport remains accepted and its signed account set wins over a different cookie/header.
   const cosmeticToken = decodeURIComponent(cosmeticCookie.slice('gml_session='.length))
   await me('cosmetic', { authorization: `Bearer ${cosmeticToken}`, cookie: foodCookie, 'x-industry': 'food' })
+
+  const beforeDealer = loginCounts()
+  const rejected = await request('/api/auth/login', 'POST', {
+    username: 'admin', password: '12345', industry: 'cosmetic', portal: 'dealer'
+  }, { cookie: foodCookie })
+  assert.equal(rejected.status, 401)
+  assert.deepEqual(rejected.headers.getSetCookie(), [], 'rejected dealer login cannot replace the current session')
+  assert.deepEqual(loginCounts(), beforeDealer)
+  await me('food', { cookie: foodCookie })
+
+  const dealerLogin = await request('/api/auth/login', 'POST', {
+    username: 'dealer01', password: '123456', industry: 'cosmetic', portal: 'dealer'
+  }, { cookie: foodCookie })
+  assert.equal(dealerLogin.status, 200)
+  const dealer = (await dealerLogin.json()).data.user
+  assert.equal(dealer.role, 'dealer')
+  assert.equal(dealer.industry, 'cosmetic')
+  assert.deepEqual(loginCounts(), { cosmetic: beforeDealer.cosmetic + 1, food: beforeDealer.food })
+  const dealerCookie = dealerLogin.headers.getSetCookie().find(value => value.startsWith('gml_session='))?.split(';', 1)[0]
+  assert.ok(dealerCookie)
+  const dealerCustomers = await request('/api/order-center/customers', 'GET', undefined, { cookie: dealerCookie })
+  assert.equal(dealerCustomers.status, 200)
+  assert.deepEqual((await dealerCustomers.json()).data.list.map(customer => [customer.source_type, customer.source_id]), [['dealer', dealer.dealer_id]])
+  const headquarters = await request('/api/dealers/overview', 'GET', undefined, { cookie: dealerCookie })
+  assert.equal(headquarters.status, 403)
 })
 
 test('mall order cancel returns the persisted status', { timeout: 180000 }, async t => {

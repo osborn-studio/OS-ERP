@@ -32,9 +32,9 @@ export const DATA_DIR = process.env.GML_DATA_DIR || path.join(ROOT_DIR, 'data')
 // name/label 是历史行业说明，继续供原接口和运维脚本读取。
 // visible 只控制用户能否在登录页选择。内部服装测试库仍保留稳定的 code。
 export const INDUSTRIES = {
-  cosmetic: { code: 'cosmetic', name: '美妆连锁', label: '美妆连锁版', accountSetName: '丽人化妆品有限公司', visible: true, db: 'gml_cosmetic.db' },
-  food: { code: 'food', name: '连锁餐饮', label: '连锁餐饮版', accountSetName: '天意集团', visible: true, db: 'gml_food.db' },
-  apparel: { code: 'apparel', name: '服装', label: '服装版（开发中）', accountSetName: '服装测试账套', visible: false, db: 'gml_apparel.db' }
+  cosmetic: { code: 'cosmetic', name: '美妆连锁', label: '美妆连锁版', accountSetName: '丽人化妆品有限公司', visible: true, dealerPortal: true, db: 'gml_cosmetic.db' },
+  food: { code: 'food', name: '连锁餐饮', label: '连锁餐饮版', accountSetName: '天意集团', visible: true, dealerPortal: false, db: 'gml_food.db' },
+  apparel: { code: 'apparel', name: '服装', label: '服装版（开发中）', accountSetName: '服装测试账套', visible: false, dealerPortal: true, db: 'gml_apparel.db' }
 }
 export const DEFAULT_INDUSTRY = 'cosmetic'
 

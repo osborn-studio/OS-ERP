@@ -33,7 +33,7 @@ r.post(
   wrap(async (req, res) => {
     // cookie 传输：登录会设置会话 Cookie，必须拒绝跨站浏览器发起的登录（登录 CSRF，ADR-0036）
     if (sessionTransport() === 'cookie' && crossSiteBrowserRequest(req)) return bizFail(res, { status: 403, code: 'CROSS_SITE_LOGIN_REJECTED', message: '不允许跨站登录请求' })
-    const { username, password, industry } = req.body || {}
+    const { username, password, industry, portal } = req.body || {}
     if (typeof username !== 'string' || !username.trim() || username.length > 64 || /[\u0000-\u001f\u007f]/u.test(username) ||
         typeof password !== 'string' || !password || Buffer.byteLength(password, 'utf8') > 1024) return fail(res, '账号与密码格式无效', 400, 'AUTH_INPUT_INVALID')
     // 行业码的判定**只有一处实现**（db/index.js 的 normalizeIndustry）：
@@ -41,7 +41,7 @@ r.post(
     // 原来这里自己又抄了一遍 `INDUSTRIES[industry] ? industry : DEFAULT_INDUSTRY`
     // —— 同一个判据两份实现，以后只会改一处。
     const code = normalizeIndustry(industry)
-    const { name: industryName, label: industryLabel, accountSetName } = INDUSTRIES[code]
+    const { name: industryName, label: industryLabel, accountSetName, dealerPortal } = INDUSTRIES[code]
     const normalizedUsername = username.trim()
     let attempt
     try { attempt = consumeLoginAttempt({ industry: code, username: normalizedUsername, ip: req.ip }) } catch (e) {
@@ -58,6 +58,7 @@ r.post(
       const matches = await bcrypt.compare(password, before?.password_hash || DUMMY_PASSWORD_HASH)
       const user = before ? db.prepare('SELECT * FROM users WHERE id=?').get(before.id) : null
       if (!matches || !user || user.status !== 'active' || user.password_hash !== before.password_hash || user.auth_version !== before.auth_version) return loginFailed(res)
+      if (portal === 'dealer' && (!dealerPortal || user.role !== 'dealer' || !user.dealer_id)) return loginFailed(res)
       db.prepare("UPDATE users SET last_login_at=datetime('now','localtime') WHERE id=?").run(user.id)
       const token = signToken(user, code)
       // 登录请求的 header 或旧 cookie 仍可能指向上一账套，审计跟随本次已验证的目标账套。
@@ -97,7 +98,7 @@ r.post(
 
 // 登录的账套目录。保留旧字段及隐藏测试账套的标记，兼容已有客户端。
 r.get('/industries', (_req, res) =>
-  ok(res, Object.values(INDUSTRIES).map(({ code, name, label, accountSetName, visible }) => ({ code, name, label, accountSetName, visible: visible !== false })))
+  ok(res, Object.values(INDUSTRIES).map(({ code, name, label, accountSetName, visible, dealerPortal }) => ({ code, name, label, accountSetName, visible: visible !== false, dealerPortal })))
 )
 
 r.get(

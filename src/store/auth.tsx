@@ -21,7 +21,7 @@ type AuthState = {
   sessionRevision: number
   loading: boolean
   industry: string
-  login: (username: string, password: string, industry?: string) => Promise<any>
+  login: (username: string, password: string, industry?: string, portal?: 'dealer') => Promise<any>
   logout: () => Promise<LogoutResult>
   changePassword: (oldPassword: string, newPassword: string) => Promise<void>
   sessionNotice: string
@@ -77,13 +77,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return () => { active = false }
   }, [token, session.generation, industry])
 
-  const login = async (username: string, password: string, ind?: string) => {
+  const login = async (username: string, password: string, ind?: string, portal?: 'dealer') => {
     const sequence = ++loginSequence.current
     const snapshot = getAuthSnapshot()
     setLoading(true)
     try {
       const code = ind || industry
-      const res = await api.post('/auth/login', { username, password, industry: code })
+      const res = await api.post('/auth/login', { username, password, industry: code, portal })
       const { token: tk, user: baseUser, transport, roles_inactive, primary_role_inactive, notice_code, notice_message } = res.data
       // AG10：登录响应里的停用角色提示并进会话用户对象（随后 /auth/me 会以同样字段刷新）
       const u = baseUser ? { ...baseUser, roles_inactive: roles_inactive ?? [], primary_role_inactive: !!primary_role_inactive, notice_code: notice_code ?? null, notice_message: notice_message ?? null } : baseUser

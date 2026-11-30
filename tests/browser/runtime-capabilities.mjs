@@ -59,9 +59,9 @@ async function fixture({ mode = 'production', role = 'admin', signedIn = true } 
     if (pathname === '/api/auth/me') return respond({ ...user, orgScope: { scope: 'all' }, permissions: role === 'admin' ? ['system.mcp.manage', 'system.im.view', 'system.im.sync'] : [] })
     if (pathname === '/api/auth/logout-all') return state.logoutFailure ? route.abort('failed') : respond({ revoked: true })
     if (pathname === '/api/auth/industries') return respond([
-      { code: 'cosmetic', accountSetName: '丽人化妆品有限公司', visible: true },
-      { code: 'food', accountSetName: '天意集团', visible: true },
-      { code: 'apparel', accountSetName: '服装测试账套', visible: false }
+      { code: 'cosmetic', accountSetName: '丽人化妆品有限公司', visible: true, dealerPortal: true },
+      { code: 'food', accountSetName: '天意集团', visible: true, dealerPortal: false },
+      { code: 'apparel', accountSetName: '服装测试账套', visible: false, dealerPortal: true }
     ])
     if (pathname === '/api/oms/platforms') return respond([{ id: 1, name: 'Test platform', status: 'active', sync_order: 1, sync_stock: 1 }])
     if (pathname === '/api/oms/orders') return respond({ list: [{ id: 1, platform_order_no: 'TEST-ORDER', status: 'pending', pay_amount: 1 }], total: 1 })
@@ -97,14 +97,24 @@ try {
       await accountSet.locator('option[value="food"]').waitFor({ state: 'attached' })
       assert.deepEqual(await accountSet.locator('option').allTextContents(), ['丽人化妆品有限公司', '天意集团'])
       assert.equal(await accountSet.inputValue(), 'cosmetic')
+      const dealerEntry = f.page.getByRole('link', { name: '经销商登录', exact: true })
+      assert.equal(await dealerEntry.getAttribute('href'), '/dealer-login?industry=cosmetic')
       await f.page.getByPlaceholder('请输入密码').fill('previous-account-password')
       await accountSet.selectOption({ label: '天意集团' })
       assert.equal(await accountSet.inputValue(), 'food')
       assert.equal(await f.page.getByRole('link', { name: '门店 POS' }).getAttribute('href'), '/pos?industry=food')
+      assert.equal(await dealerEntry.count(), 0)
       assert.equal(await f.page.getByPlaceholder('请输入账号').inputValue(), '')
       assert.equal(await f.page.locator('input[type="password"]').inputValue(), '')
       assert.doesNotMatch(await f.page.locator('body').innerText(), /演示角色|演示环境|store01|12345|MCP 全面开放|种单据全部开放 MCP/)
       assert.equal(await f.page.locator('a[href="/mall"],a[href="/docs/demo-flow.html"]').count(), 0)
+      await accountSet.selectOption('cosmetic')
+      await dealerEntry.click()
+      await f.page.getByRole('heading', { name: '经销商登录', exact: true }).waitFor()
+      await accountSet.locator('option[value="cosmetic"]').waitFor({ state: 'attached' })
+      assert.deepEqual(await accountSet.locator('option').allTextContents(), ['丽人化妆品有限公司'])
+      assert.equal(await f.page.getByPlaceholder('请输入账号').inputValue(), '')
+      assert.equal(await f.page.getByPlaceholder('请输入密码').inputValue(), '')
     } finally { await f.close() }
   })
   await scenario('POS credentials stay blank in every runtime mode', async () => {

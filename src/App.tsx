@@ -180,7 +180,8 @@ function DealerOnly({ children }: { children: any }) {
 export default function App() {
   return (
     <Routes>
-      <Route path="/login" element={<Login />} />
+      <Route path="/login" element={<Login key="erp" />} />
+      <Route path="/dealer-login" element={<Login key="dealer" dealerEntry />} />
       {/* 门店 POS 收银（独立触屏界面，店员登录） */}
       <Route path="/pos" element={<SessionBoundary><PosApp /><ToastHost /></SessionBoundary>} />
       {/* H5 线上商城（手机端，免登录浏览，下单手机号标识） */}

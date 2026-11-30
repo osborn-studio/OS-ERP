@@ -113,7 +113,7 @@ export function buildOpenApi() {
       }
     },
     '/api/auth/me': { get: { tags: ['认证'], summary: '当前登录用户', responses: { 200: jsonResp(null) } } },
-    '/api/auth/industries': { get: { tags: ['认证'], summary: '账套目录（登录页用，公开）', security: [], responses: { 200: jsonResp(null, '{ code, accountSetName, visible, name, label } 数组') } } },
+    '/api/auth/industries': { get: { tags: ['认证'], summary: '账套目录（登录页用，公开）', security: [], responses: { 200: jsonResp(null, '{ code, accountSetName, visible, dealerPortal, name, label } 数组') } } },
     '/api/auth/users': {
       get: { tags: ['认证'], summary: '用户列表（管理员）', parameters: [q('page', '页码'), q('pageSize', '每页条数'), q('keyword', '关键字')], responses: { 200: jsonResp(null) } },
       post: { tags: ['认证'], summary: '新建用户（管理员）', requestBody: body('UserCreate'), responses: { 200: jsonResp(null) } }
@@ -1743,7 +1743,8 @@ export function buildOpenApi() {
           properties: {
             username: { type: 'string', example: 'admin' },
             password: { type: 'string', example: '12345' },
-            industry: { type: 'string', enum: ['cosmetic', 'food', 'apparel'], example: 'cosmetic', description: '行业版本，缺省为 cosmetic' }
+            industry: { type: 'string', enum: ['cosmetic', 'food', 'apparel'], example: 'cosmetic', description: '行业版本，缺省为 cosmetic' },
+            portal: { type: 'string', enum: ['dealer'], description: '经销商入口，要求账套开放经销商入口且账号已绑定经销商。省略时使用普通登录。' }
           }
         },
         // ---- 系统参数（批次 R）----
