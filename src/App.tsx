@@ -45,6 +45,7 @@ import PromoCenter from './pages/marketing/PromoCenter'
 import PurchaseWorkbench from './pages/purchase/Workbench'
 import Requisitions from './pages/purchase/Requisitions'
 import Invoices from './pages/purchase/Invoices'
+import PurchaseReconciliations from './pages/purchase/Reconciliations'
 import Settlements from './pages/purchase/Settlements'
 import Payments from './pages/purchase/Payments'
 import Payables from './pages/purchase/Payables'
@@ -208,6 +209,7 @@ export default function App() {
         <Route path="/purchase/orders/:id" element={<PurchaseOrderDetail />} />
         <Route path="/purchase/receipts" element={<PurchaseReceipts />} />
         <Route path="/purchase/invoices" element={<Invoices />} />
+        <Route path="/purchase/reconciliations" element={<PurchaseReconciliations />} />
         <Route path="/purchase/settlements" element={<Settlements />} />
         <Route path="/purchase/payments" element={<Payments />} />
         <Route path="/purchase/payables" element={<Payables />} />

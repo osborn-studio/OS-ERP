@@ -102,7 +102,7 @@ export const MENUS: MenuItem[] = [
     ]
   },
   {
-    key: 'purchase', label: '采购管理', icon: Factory, roles: rolesOf('exec', 'supply', 'stock', 'money'), children: [
+    key: 'purchase', label: '供应链采购', icon: Factory, roles: rolesOf('exec', 'supply', 'stock', 'money'), children: [
       // 采购工作台放最前：它按九环节横排，是进采购域的门
       { key: 'pw', label: '采购工作台', path: '/purchase/workbench' },
       { key: 'prq', label: '请购单', path: '/purchase/requisitions' },
@@ -110,6 +110,7 @@ export const MENUS: MenuItem[] = [
       { key: 'pr', label: '收货单', path: '/purchase/receipts' },
       { key: 'qc', label: '采购质检', path: '/purchase/inspections' },
       { key: 'pi', label: '采购发票', path: '/purchase/invoices', roles: rolesOf('exec', 'supply', 'money') },
+      { key: 'prc', label: '采购对账', path: '/purchase/reconciliations' },
       { key: 'pst', label: '采购结算', path: '/purchase/settlements', roles: rolesOf('exec', 'supply', 'money') },
       { key: 'pay', label: '付款单', path: '/purchase/payments', roles: rolesOf('exec', 'supply', 'money') },
       { key: 'ap', label: '应付台账', path: '/purchase/payables', roles: rolesOf('exec', 'supply', 'money') },

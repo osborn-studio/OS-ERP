@@ -3,7 +3,7 @@
 <!-- generated -->
 <!-- 由 `node scripts/gen-codemap.mjs` 生成，勿手改；CI 校验不漂移 -->
 
-共 90 个模块。“路由”只列在处理器区域内直接引用该函数的路由（路由超过 5 条时按路由文件汇总，明细见 [routes.md](routes.md)）；“MCP 工具”来自 `server/mcp/tools.js` 的 40 个工具；“被模块调用”是其它 lib/mcp 模块里的跨文件引用。“—”表示静态扫描没找到调用方，不等于死代码。
+共 91 个模块。“路由”只列在处理器区域内直接引用该函数的路由（路由超过 5 条时按路由文件汇总，明细见 [routes.md](routes.md)）；“MCP 工具”来自 `server/mcp/tools.js` 的 40 个工具；“被模块调用”是其它 lib/mcp 模块里的跨文件引用。“—”表示静态扫描没找到调用方，不等于死代码。
 
 ## 扫描边界（必读）
 
@@ -545,7 +545,7 @@ BOM 服务层（模块 10B · 一个 BOM + 三类执行单）
 
 | 导出 | 类型 | 路由 | MCP 工具 | 被模块调用 |
 |---|---|---|---|---|
-| `addDays` | fn | GET /api/inventory/ledger<br>POST /api/outsourcing/orders/:id/receive<br>GET /api/purchase/orders/:id/receive-suggest | — | lib/ar.js, lib/credit.js, lib/order-center.js, lib/quote.js |
+| `addDays` | fn | GET /api/inventory/ledger<br>POST /api/outsourcing/orders/:id/receive<br>GET /api/purchase/orders/:id/receive-suggest | — | lib/ar.js, lib/credit.js, lib/order-center.js, lib/purchase-reconciliation.js, lib/quote.js |
 | `diffDays` | fn | — | — | — |
 | `localDate` | fn | 29 条：ar.js×3, dealers.js×1, demand.js×2, inventory.js×6, oms.js×1, outsourcing.js×4, pos.js×3, purchase.js×1, requisitions.js×6, sales.js×2 | inventory.adjust, inventory.ownership_transfer, inventory.stock_in, inventory.stock_out, inventory.transfer, report.sales_summary | 17 个：lib/accounting.js, lib/ar.js, lib/bom.js, lib/costing.js, lib/credit.js, lib/db-ttl-cache.js … |
 | `localNow` | fn | — | inventory.list_batches | 22 个：lib/ar.js, lib/bom.js, lib/costing.js, lib/credit-release.js, lib/credit.js, lib/dealer-statement.js … |
@@ -630,7 +630,7 @@ BOM 服务层（模块 10B · 一个 BOM + 三类执行单）
 |---|---|---|---|---|
 | `listDocNoRules` | fn | GET /api/docflow/no-rules<br>POST /api/docflow/no-rules | — | — |
 | `nextBatchNo` | fn | POST /api/outsourcing/orders/:id/receive | — | lib/purchase.js |
-| `nextDocNo` | fn | 19 条：dealers.js×1, demand.js×3, inventory.js×2, mall.js×1, oms.js×3, outsourcing.js×3, requisitions.js×4, sales.js×2 | — | 7 个：lib/accounting.js, lib/bom.js, lib/mfg.js, lib/pos2.js, lib/rebate.js, lib/returns.js … |
+| `nextDocNo` | fn | 19 条：dealers.js×1, demand.js×3, inventory.js×2, mall.js×1, oms.js×3, outsourcing.js×3, requisitions.js×4, sales.js×2 | — | 8 个：lib/accounting.js, lib/bom.js, lib/mfg.js, lib/pos2.js, lib/purchase-reconciliation.js, lib/rebate.js … |
 | `nextDocNoAuto` | fn | POST /api/docflow/no-issue | — | 7 个：lib/ar.js, lib/invoice.js, lib/mfg.js, lib/purchase.js, lib/qc2.js, lib/quote.js … |
 | `nextDocNoByRule` | fn | POST /api/docflow/no-issue | — | lib/order-center.js, lib/purchase.js |
 | `previewDocNo` | fn | POST /api/docflow/no-preview<br>POST /api/docflow/no-issue | — | — |
@@ -672,14 +672,14 @@ HTTP 响应与错误归一：`ok` / `fail` / `wrap` 的**唯一实现**（统一
 | `GENERIC_5XX_MESSAGE` | const | — | — | — |
 | `bizFail` | fn | 11 条：auth.js×1, demand.js×3, meta.js×1, notify.js×1, outsourcing.js×1, quote.js×1, sales.js×3 | — | mcp/server.js |
 | `fail` | fn | 192 条：accounting.js×1, ai.js×1, approval.js×5, ar.js×4, auth.js×2, costing.js×1, credit.js×5, dealers.js×10, demand.js×9, dms.js×7, docflow.js×8, im.js×3, inventory.js×14, invoice.js×2, mall.js×7, manufacture.js×5, master.js×11, meta.js×4, notify.js×1, oms.js×10, order-center.js×8, outsourcing.js×7, pos.js×10, pricing.js×3, promo.js×5, purchase-chain.js×10, purchase.js×7, qc.js×2, qc2.js×5, qimen.js×1, quote.js×2, refund.js×1, requisitions.js×11, sales.js×10 | — | lib/crud.js |
-| `failFromError` | fn | 170 条：accounting.js×18, auth.js×1, dms.js×17, mall.js×3, meta.js×2, pos.js×3, promo.js×40, purchase-chain.js×33, purchase.js×10, refund.js×4, report.js×39 | — | — |
+| `failFromError` | fn | 177 条：accounting.js×18, auth.js×1, dms.js×17, mall.js×3, meta.js×2, pos.js×3, promo.js×40, purchase-chain.js×40, purchase.js×10, refund.js×4, report.js×39 | — | — |
 | `hidesInternals` | fn | — | — | — |
 | `newIncidentId` | fn | — | — | — |
-| `ok` | fn | 576 条：accounting.js×17, ai.js×4, approval.js×13, ar.js×23, auth.js×18, costing.js×11, credit.js×13, dashboard.js×7, dealers.js×15, demand.js×13, dms.js×13, docflow.js×15, im.js×8, inv-txn-types.js×2, inventory.js×23, invoice.js×14, mall.js×16, manufacture.js×26, master.js×15, meta.js×10, metrics.js×6, notify.js×8, oms.js×12, order-center.js×21, outsourcing.js×9, pos.js×39, pricing.js×8, promo.js×35, purchase-chain.js×33, purchase.js×12, qc.js×9, qc2.js×19, qimen.js×2, quote.js×10, refund.js×8, report.js×38, requisitions.js×14, sales.js×13, warehouses.js×4 | — | lib/crud.js |
-| `pageParams` | fn | 66 条：accounting.js×1, ai.js×1, approval.js×2, auth.js×2, costing.js×1, credit.js×1, dealers.js×3, demand.js×2, dms.js×4, docflow.js×1, im.js×2, inv-txn-types.js×1, inventory.js×8, manufacture.js×4, master.js×2, meta.js×1, notify.js×1, oms.js×2, order-center.js×3, outsourcing.js×3, pricing.js×1, promo.js×5, purchase.js×3, qc.js×1, qc2.js×3, quote.js×1, refund.js×1, requisitions.js×2, sales.js×3, warehouses.js×1 | — | lib/crud.js |
-| `paged` | fn | 59 条：accounting.js×1, ai.js×1, auth.js×2, costing.js×1, dealers.js×3, demand.js×2, dms.js×4, im.js×2, inv-txn-types.js×1, inventory.js×8, manufacture.js×4, master.js×2, meta.js×1, oms.js×2, order-center.js×3, outsourcing.js×3, pricing.js×1, promo.js×5, purchase.js×3, qc.js×1, qc2.js×3, requisitions.js×2, sales.js×3, warehouses.js×1 | — | lib/crud.js |
+| `ok` | fn | 582 条：accounting.js×17, ai.js×4, approval.js×13, ar.js×23, auth.js×18, costing.js×11, credit.js×13, dashboard.js×7, dealers.js×15, demand.js×13, dms.js×13, docflow.js×15, im.js×8, inv-txn-types.js×2, inventory.js×23, invoice.js×14, mall.js×16, manufacture.js×26, master.js×15, meta.js×10, metrics.js×6, notify.js×8, oms.js×12, order-center.js×21, outsourcing.js×9, pos.js×39, pricing.js×8, promo.js×35, purchase-chain.js×39, purchase.js×12, qc.js×9, qc2.js×19, qimen.js×2, quote.js×10, refund.js×8, report.js×38, requisitions.js×14, sales.js×13, warehouses.js×4 | — | lib/crud.js |
+| `pageParams` | fn | 67 条：accounting.js×1, ai.js×1, approval.js×2, auth.js×2, costing.js×1, credit.js×1, dealers.js×3, demand.js×2, dms.js×4, docflow.js×1, im.js×2, inv-txn-types.js×1, inventory.js×8, manufacture.js×4, master.js×2, meta.js×1, notify.js×1, oms.js×2, order-center.js×3, outsourcing.js×3, pricing.js×1, promo.js×5, purchase-chain.js×1, purchase.js×3, qc.js×1, qc2.js×3, quote.js×1, refund.js×1, requisitions.js×2, sales.js×3, warehouses.js×1 | — | lib/crud.js |
+| `paged` | fn | 60 条：accounting.js×1, ai.js×1, auth.js×2, costing.js×1, dealers.js×3, demand.js×2, dms.js×4, im.js×2, inv-txn-types.js×1, inventory.js×8, manufacture.js×4, master.js×2, meta.js×1, oms.js×2, order-center.js×3, outsourcing.js×3, pricing.js×1, promo.js×5, purchase-chain.js×1, purchase.js×3, qc.js×1, qc2.js×3, requisitions.js×2, sales.js×3, warehouses.js×1 | — | lib/crud.js |
 | `statusOf` | fn | — | — | — |
-| `wrap` | fn | 633 条：accounting.js×18, ai.js×5, approval.js×13, ar.js×23, auth.js×19, costing.js×12, credit.js×13, dashboard.js×7, dealers.js×18, demand.js×15, dms.js×17, docflow.js×15, im.js×10, inv-txn-types.js×4, inventory.js×31, invoice.js×14, mall.js×16, manufacture.js×30, master.js×17, meta.js×12, metrics.js×6, notify.js×8, oms.js×14, order-center.js×24, outsourcing.js×12, pos.js×39, pricing.js×9, promo.js×40, purchase-chain.js×33, purchase.js×15, qc.js×10, qc2.js×22, qimen.js×3, quote.js×10, refund.js×8, report.js×39, requisitions.js×16, sales.js×16 | — | lib/crud.js |
+| `wrap` | fn | 640 条：accounting.js×18, ai.js×5, approval.js×13, ar.js×23, auth.js×19, costing.js×12, credit.js×13, dashboard.js×7, dealers.js×18, demand.js×15, dms.js×17, docflow.js×15, im.js×10, inv-txn-types.js×4, inventory.js×31, invoice.js×14, mall.js×16, manufacture.js×30, master.js×17, meta.js×12, metrics.js×6, notify.js×8, oms.js×14, order-center.js×24, outsourcing.js×12, pos.js×39, pricing.js×9, promo.js×40, purchase-chain.js×40, purchase.js×15, qc.js×10, qc2.js×22, qimen.js×3, quote.js×10, refund.js×8, report.js×39, requisitions.js×16, sales.js×16 | — | lib/crud.js |
 
 ## `server/lib/im-sync.js`
 
@@ -1170,6 +1170,20 @@ OMS /stats 与 AI 平台分析的 SQL 唯一来源（AE3，ADR-0044 补充 4；A
 | `updatePromotion` | fn | PUT /api/promo/promotions/:id | — | — |
 | `validatePromotionDraft` | fn | POST /api/promo/promotions/validate | — | — |
 
+## `server/lib/purchase-reconciliation.js`
+
+采购对账
+
+| 导出 | 类型 | 路由 | MCP 工具 | 被模块调用 |
+|---|---|---|---|---|
+| `confirmReconciliation` | fn | POST /api/purchase/reconciliations/:id/confirm | — | — |
+| `createReconciliation` | fn | POST /api/purchase/reconciliations | — | — |
+| `getReconciliation` | fn | GET /api/purchase/reconciliations/:id | — | — |
+| `listReconciliations` | fn | GET /api/purchase/reconciliations | — | — |
+| `previewReconciliation` | fn | GET /api/purchase/reconciliations/preview | — | — |
+| `reconciliationOptions` | fn | GET /api/purchase/reconciliations/options | — | — |
+| `updateReconciliation` | fn | PUT /api/purchase/reconciliations/:id | — | — |
+
 ## `server/lib/purchase.js`
 
 采购域服务层（模块 07）
@@ -1180,7 +1194,7 @@ OMS /stats 与 AI 平台分析的 SQL 唯一来源（AE3，ADR-0044 补充 4；A
 | `PO_READ_PERMS` | const | — | — | lib/metrics.js |
 | `PURCHASE_ORDER_FROM` | const | — | — | — |
 | `PURCHASE_ORDER_SELECT` | const | — | — | — |
-| `PurchaseError` | class | — | — | — |
+| `PurchaseError` | class | — | — | lib/purchase-reconciliation.js |
 | `assertNotParamOnly` | fn | — | purchase.advance_order, purchase.advance_requisition | mcp/tools.js |
 | `assertPurchaseDocInScope` | fn | 25 条：purchase-chain.js×14, purchase.js×9, qc.js×2 | — | — |
 | `buildSettlement` | fn | POST /api/purchase/settlements | purchase.build_settlement | mcp/tools.js |
@@ -1207,7 +1221,7 @@ OMS /stats 与 AI 平台分析的 SQL 唯一来源（AE3，ADR-0044 补充 4；A
 | `purchaseOrderScopeSql` | fn | POST /api/demand/dealer/summary<br>GET /api/purchase/orders<br>GET /api/purchase/stats | purchase.list_orders, report.dashboard_kpi | lib/metrics.js, mcp/tools.js |
 | `purchaseOverview` | fn | GET /api/purchase/chain/overview | — | — |
 | `purchaseReturnSource` | fn | — | — | — |
-| `purchaseScopeSql` | fn | 9 条：purchase-chain.js×7, purchase.js×2 | — | lib/approval.js, lib/metrics.js |
+| `purchaseScopeSql` | fn | 9 条：purchase-chain.js×7, purchase.js×2 | — | lib/approval.js, lib/metrics.js, lib/purchase-reconciliation.js |
 | `purchaseTodos` | fn | GET /api/purchase/chain/todos | — | — |
 | `recalcOrder` | fn | PUT /api/purchase/orders/:id | — | — |
 | `receivePurchaseOrder` | fn | POST /api/purchase/orders/:id/receive | purchase.receive_order | mcp/tools.js |
@@ -1668,7 +1682,7 @@ OMS /stats 与 AI 平台分析的 SQL 唯一来源（AE3，ADR-0044 补充 4；A
 | `backoffMs` | fn | — | — | — |
 | `isBusyError` | fn | — | — | — |
 | `resetWriteRetryStats` | fn | — | — | — |
-| `withWriteRetry` | fn | 8 条：ar.js×2, inventory.js×3, purchase.js×3 | — | lib/mcp-rate-limit.js |
+| `withWriteRetry` | fn | 11 条：ar.js×2, inventory.js×3, purchase-chain.js×3, purchase.js×3 | — | lib/mcp-rate-limit.js |
 | `writeRetryMaxFromEnv` | fn | — | — | — |
 | `writeRetryStats` | fn | GET /api/meta/metrics | — | — |
 

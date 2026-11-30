@@ -3,7 +3,7 @@
 <!-- generated -->
 <!-- 由 `node scripts/gen-codemap.mjs` 生成，勿手改；CI 校验不漂移 -->
 
-共 201 张表、71 个迁移。“建于”= schema.sql / 迁移编号 / 运行时建表的文件；“改于”= ALTER、addColumn（无后缀）、建索引（·idx）、触发器（·trg）、DROP（·drop）所在迁移编号。“触达”= 该文件的 SQL 文本里出现这张表（server/db/ 下的种子与启动文件不计）。
+共 202 张表、72 个迁移。“建于”= schema.sql / 迁移编号 / 运行时建表的文件；“改于”= ALTER、addColumn（无后缀）、建索引（·idx）、触发器（·trg）、DROP（·drop）所在迁移编号。“触达”= 该文件的 SQL 文本里出现这张表（server/db/ 下的种子与启动文件不计）。
 
 ## 扫描边界（必读）
 
@@ -151,15 +151,16 @@
 | `purchase_invoice_items` | 011 | 011·idx | lib/purchase.js | routes/purchase-chain.js |
 | `purchase_invoices` | 011 | 011·idx | lib/docflow.js, lib/purchase.js, mcp/tools.js | routes/purchase-chain.js |
 | `purchase_order_items` | schema.sql | — | lib/purchase.js, mcp/tools.js | routes/ai.js, routes/demand.js, routes/purchase-chain.js, routes/purchase.js, routes/requisitions.js |
-| `purchase_orders` | schema.sql | 011 | lib/dashboard-sql.js, lib/docflow.js, lib/metrics.js, lib/purchase.js, lib/qc.js, lib/qc2.js, mcp/tools.js | routes/ai.js, routes/dashboard.js, routes/demand.js, routes/purchase-chain.js, routes/purchase.js, routes/requisitions.js |
+| `purchase_orders` | schema.sql | 011 | lib/dashboard-sql.js, lib/docflow.js, lib/metrics.js, lib/purchase-reconciliation.js, lib/purchase.js, lib/qc.js, lib/qc2.js, mcp/tools.js | routes/ai.js, routes/dashboard.js, routes/demand.js, routes/purchase-chain.js, routes/purchase.js, routes/requisitions.js |
 | `purchase_payment_items` | 011 | 011·idx, 012·idx | lib/purchase.js | routes/purchase-chain.js |
 | `purchase_payments` | 011 | 011·idx, 012·idx | lib/accounting.js, lib/docflow.js, lib/funds-review.js, lib/purchase.js, mcp/tools.js | routes/purchase-chain.js |
 | `purchase_receipt_items` | schema.sql | — | lib/costing.js, lib/purchase.js, lib/qc.js, lib/qc2.js, lib/report.js | routes/purchase-chain.js, routes/purchase.js |
-| `purchase_receipts` | schema.sql | 011 | lib/accounting.js, lib/costing.js, lib/docflow.js, lib/purchase.js, lib/qc.js, lib/qc2.js, lib/report.js, mcp/tools.js | routes/purchase-chain.js, routes/purchase.js |
+| `purchase_receipts` | schema.sql | 011, 076·idx | lib/accounting.js, lib/costing.js, lib/docflow.js, lib/purchase-reconciliation.js, lib/purchase.js, lib/qc.js, lib/qc2.js, lib/report.js, mcp/tools.js | routes/purchase-chain.js, routes/purchase.js |
+| `purchase_reconciliations` | 076 | 076·idx | — | — |
 | `purchase_requisition_items` | 011 | 011·idx | lib/purchase.js | — |
 | `purchase_requisitions` | 011 | 011·idx | lib/docflow.js, lib/purchase.js, mcp/tools.js | — |
 | `purchase_return_items` | schema.sql | — | lib/purchase.js, lib/qc.js | — |
-| `purchase_returns` | schema.sql | — | lib/docflow.js, lib/purchase.js, lib/qc.js, lib/qc2.js, mcp/tools.js | routes/purchase-chain.js, routes/purchase.js |
+| `purchase_returns` | schema.sql | 076·idx | lib/docflow.js, lib/purchase-reconciliation.js, lib/purchase.js, lib/qc.js, lib/qc2.js, mcp/tools.js | routes/purchase-chain.js, routes/purchase.js |
 | `purchase_settlement_items` | 011 | 011·idx, 012·idx | lib/costing.js, lib/purchase.js | routes/purchase-chain.js |
 | `purchase_settlements` | 011 | 011·idx, 012·idx | lib/costing.js, lib/docflow.js, lib/metrics.js, lib/purchase.js, lib/report.js, mcp/tools.js | routes/purchase-chain.js |
 | `qc_defect_handlings` | 022 | 022·idx | lib/docflow.js, lib/qc2.js | — |
@@ -204,7 +205,7 @@
 | `stores` | schema.sql | 001 | lib/accounting.js, lib/credit.js, lib/dashboard-sql.js, lib/docflow.js, lib/invoice.js, lib/metrics.js, lib/order-center.js, lib/pos2.js, lib/quote.js, lib/refund.js, lib/sales-order.js, mcp/tools.js | routes/ai.js, routes/ar.js, routes/auth.js, routes/dashboard.js, routes/master.js, routes/pos.js, routes/requisitions.js, routes/sales.js |
 | `supplier_price_logs` | 011 | 011·idx | lib/purchase.js | — |
 | `supplier_products` | 011 | 011·idx | lib/purchase.js | routes/purchase-chain.js |
-| `suppliers` | schema.sql | 005 | lib/accounting.js, lib/approval.js, lib/costing.js, lib/dashboard-sql.js, lib/purchase.js, lib/qc.js, lib/qc2.js, mcp/tools.js | routes/ai.js, routes/dashboard.js, routes/inventory.js, routes/master.js, routes/outsourcing.js, routes/purchase-chain.js, routes/purchase.js |
+| `suppliers` | schema.sql | 005 | lib/accounting.js, lib/approval.js, lib/costing.js, lib/dashboard-sql.js, lib/purchase-reconciliation.js, lib/purchase.js, lib/qc.js, lib/qc2.js, mcp/tools.js | routes/ai.js, routes/dashboard.js, routes/inventory.js, routes/master.js, routes/outsourcing.js, routes/purchase-chain.js, routes/purchase.js |
 | `user_orgs` | 005 | 005·idx | lib/account-security.js, lib/admin-bootstrap.js | — |
 | `user_roles` | 005 | 005·idx | lib/account-security.js, lib/admin-bootstrap.js, lib/role-matrix.js, middleware/auth.js | — |
 | `users` | schema.sql | 005, 050 | lib/account-security.js, lib/admin-bootstrap.js, lib/approval.js, lib/im-sync.js, lib/qc2.js, lib/role-matrix.js, mcp/delegation.js, mcp/doc-perms.js, mcp/tokens.js, mcp/tools.js, middleware/auth.js | routes/approval.js, routes/auth.js, routes/im.js, routes/sales.js |
@@ -213,7 +214,7 @@
 | `voucher_templates` | 032 | — | lib/accounting.js | — |
 | `vouchers` | 032 | 032·idx, 034·idx | lib/accounting.js, lib/annual.js, lib/closing.js, lib/docflow.js, lib/period-audit.js, lib/report.js | — |
 | `warehouse_locations` | schema.sql | — | — | routes/master.js |
-| `warehouses` | schema.sql | 001 | lib/costing.js, lib/dashboard-sql.js, lib/docflow.js, lib/mfg.js, lib/order-center.js, lib/pos2.js, lib/purchase.js, lib/qc.js, lib/qc2.js, lib/quote.js, lib/returns.js, lib/sales-order.js, lib/stock.js, lib/transfer.js, lib/warehouse.js, mcp/tools.js | routes/ai.js, routes/dashboard.js, routes/demand.js, routes/docflow.js, routes/inventory.js, routes/mall.js, routes/master.js, routes/oms.js, routes/outsourcing.js, routes/pos.js, routes/purchase-chain.js, routes/purchase.js, routes/qimen.js, routes/requisitions.js, routes/sales.js, routes/warehouses.js |
+| `warehouses` | schema.sql | 001 | lib/costing.js, lib/dashboard-sql.js, lib/docflow.js, lib/mfg.js, lib/order-center.js, lib/pos2.js, lib/purchase-reconciliation.js, lib/purchase.js, lib/qc.js, lib/qc2.js, lib/quote.js, lib/returns.js, lib/sales-order.js, lib/stock.js, lib/transfer.js, lib/warehouse.js, mcp/tools.js | routes/ai.js, routes/dashboard.js, routes/demand.js, routes/docflow.js, routes/inventory.js, routes/mall.js, routes/master.js, routes/oms.js, routes/outsourcing.js, routes/pos.js, routes/purchase-chain.js, routes/purchase.js, routes/qimen.js, routes/requisitions.js, routes/sales.js, routes/warehouses.js |
 | `work_reports` | 023 | 023·idx | lib/mfg.js, lib/qc2.js | — |
 
 ## 迁移索引
@@ -291,3 +292,4 @@
 | 073 | `073_mcp_rate_buckets.cjs` | MCP 限速桶表（mcp_rate_buckets，db 存储模式） | if | — |
 | 074 | `074_oms_items_order_index.cjs` | 线上订单明细按订单号索引（oms_order_items.oms_order_id） | — | — |
 | 075 | `075_mcp_rate_denied_kind.cjs` | MCP 限速桶 kind 增 denied（拒绝计数，表重建） | — | if |
+| 076 | `076_purchase_reconciliations.cjs` | 采购对账单与确认快照 | purchase_reconciliations | purchase_receipts, purchase_reconciliations, purchase_returns |
