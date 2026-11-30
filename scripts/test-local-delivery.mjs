@@ -76,7 +76,7 @@ async function api(url, token, body, expected = 200, method = body ? 'POST' : 'G
   assert.equal(r.status, expected, `${method} ${url}`)
   return r.json()
 }
-async function login(username, industry = 'cosmetic', password = username === 'admin' ? '12345' : '123456') {
+async function login(username, industry = 'cosmetic', password = '12345') {
   const b = await api('/api/auth/login', null, { username, password, industry })
   assert.ok(b.data?.token)
   return b.data.token

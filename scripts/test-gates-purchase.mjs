@@ -192,8 +192,8 @@ function tableDiff(before, after, statusCol) {
 // 直接 INSERT 而不走建单接口：建单那一步自己有副作用（出库 / 回退已收量），
 // 混进来就分不清"是这个门带出来的"还是"建单带出来的"。
 const adminJwt = await login('admin', '12345')
-const purchaseJwt = await login('purchase', '123456')
-const viewerJwt = await login('viewer', '123456')
+const purchaseJwt = await login('purchase', '12345')
+const viewerJwt = await login('viewer', '12345')
 ok('登录：admin / purchase / viewer 三个身份都拿到 token', !!adminJwt && !!purchaseJwt && !!viewerJwt,
   `${!!adminJwt}/${!!purchaseJwt}/${!!viewerJwt}`)
 

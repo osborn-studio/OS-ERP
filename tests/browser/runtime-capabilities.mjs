@@ -58,7 +58,11 @@ async function fixture({ mode = 'production', role = 'admin', signedIn = true } 
     }
     if (pathname === '/api/auth/me') return respond({ ...user, orgScope: { scope: 'all' }, permissions: role === 'admin' ? ['system.mcp.manage', 'system.im.view', 'system.im.sync'] : [] })
     if (pathname === '/api/auth/logout-all') return state.logoutFailure ? route.abort('failed') : respond({ revoked: true })
-    if (pathname === '/api/auth/industries') return respond([{ code: 'cosmetic', label: '美妆连锁版', visible: true }])
+    if (pathname === '/api/auth/industries') return respond([
+      { code: 'cosmetic', accountSetName: '丽人化妆品有限公司', visible: true, dealerPortal: true },
+      { code: 'food', accountSetName: '天意集团', visible: true, dealerPortal: false },
+      { code: 'apparel', accountSetName: '服装测试账套', visible: false, dealerPortal: true }
+    ])
     if (pathname === '/api/oms/platforms') return respond([{ id: 1, name: 'Test platform', status: 'active', sync_order: 1, sync_stock: 1 }])
     if (pathname === '/api/oms/orders') return respond({ list: [{ id: 1, platform_order_no: 'TEST-ORDER', status: 'pending', pay_amount: 1 }], total: 1 })
     if (pathname === '/api/im/status') return respond({ platforms: [], maps: {} })
@@ -89,32 +93,48 @@ try {
     const f = await fixture({ signedIn: false })
     try {
       await f.goto('/login'); await f.settled()
+      const accountSet = f.page.getByRole('combobox', { name: '公司账套', exact: true })
+      await accountSet.locator('option[value="food"]').waitFor({ state: 'attached' })
+      assert.deepEqual(await accountSet.locator('option').allTextContents(), ['丽人化妆品有限公司', '天意集团'])
+      assert.equal(await accountSet.inputValue(), 'cosmetic')
+      const dealerEntry = f.page.getByRole('link', { name: '经销商登录', exact: true })
+      assert.equal(await dealerEntry.getAttribute('href'), '/dealer-login?industry=cosmetic')
+      await f.page.getByPlaceholder('请输入密码').fill('previous-account-password')
+      await accountSet.selectOption({ label: '天意集团' })
+      assert.equal(await accountSet.inputValue(), 'food')
+      assert.equal(await f.page.getByRole('link', { name: '门店 POS' }).getAttribute('href'), '/pos?industry=food')
+      assert.equal(await dealerEntry.count(), 0)
       assert.equal(await f.page.getByPlaceholder('请输入账号').inputValue(), '')
       assert.equal(await f.page.locator('input[type="password"]').inputValue(), '')
-      assert.doesNotMatch(await f.page.locator('body').innerText(), /② 演示角色|MCP 全面开放|种单据全部开放 MCP|DEMO 演示环境/)
+      assert.doesNotMatch(await f.page.locator('body').innerText(), /演示角色|演示环境|store01|12345|MCP 全面开放|种单据全部开放 MCP/)
       assert.equal(await f.page.locator('a[href="/mall"],a[href="/docs/demo-flow.html"]').count(), 0)
+      await accountSet.selectOption('cosmetic')
+      await dealerEntry.click()
+      await f.page.getByRole('heading', { name: '经销商登录', exact: true }).waitFor()
+      await accountSet.locator('option[value="cosmetic"]').waitFor({ state: 'attached' })
+      assert.deepEqual(await accountSet.locator('option').allTextContents(), ['丽人化妆品有限公司'])
+      assert.equal(await f.page.getByPlaceholder('请输入账号').inputValue(), '')
+      assert.equal(await f.page.getByPlaceholder('请输入密码').inputValue(), '')
     } finally { await f.close() }
   })
-  await scenario('POS demo hints appear only after an explicit demo/test capability response', async () => {
+  await scenario('POS credentials stay blank in every runtime mode', async () => {
     for (const mode of ['production', 'unknown', 'demo', 'test']) {
       const f = await fixture({ mode, signedIn: false })
       try {
         f.state.pending = true
         await f.goto('/pos')
         await f.page.getByRole('button', { name: '登录', exact: true }).waitFor()
-        assert.doesNotMatch(await f.page.locator('body').innerText(), /store01|123456/)
+        assert.doesNotMatch(await f.page.locator('body').innerText(), /store01|12345/)
         assert.equal(await f.page.getByPlaceholder('账号', { exact: true }).inputValue(), '')
         assert.equal(await f.page.getByPlaceholder('密码', { exact: true }).inputValue(), '')
         for (let i = 0; i < 100 && !f.state.release; i++) await new Promise(resolve => setTimeout(resolve, 10))
         assert.ok(f.state.release, 'Capability request must arrive before release')
         f.state.pending = false; f.state.release()
-        if (mode === 'demo' || mode === 'test') await f.page.getByText(/演示：store01/).waitFor()
-        else {
-          // A completed /api response cannot make an unknown/production mode show demo credentials.
-          if (mode === 'unknown') await f.page.getByText(/暂时无法确认功能可用性/).waitFor()
-          else await f.page.getByTestId('capability-status').waitFor({ state: 'hidden' })
-          assert.doesNotMatch(await f.page.locator('body').innerText(), /store01|123456/)
-        }
+        if (mode === 'unknown') await f.page.getByText(/暂时无法确认功能可用性/).waitFor()
+        else await f.page.getByTestId('capability-status').waitFor({ state: 'hidden' })
+        assert.doesNotMatch(await f.page.locator('body').innerText(), /store01|12345/)
+        assert.equal(await f.page.getByPlaceholder('账号', { exact: true }).inputValue(), '')
+        assert.equal(await f.page.getByPlaceholder('密码', { exact: true }).inputValue(), '')
       } finally { await f.close() }
     }
   })
@@ -155,13 +175,14 @@ try {
       assert.ok(f.calls.some(x => x.pathname === '/api/im/status'))
     } finally { await f.close() }
   })
-  for (const mode of ['demo', 'test']) await scenario(`${mode} preserves role-scoped actions and explicit demo login`, async () => {
+  for (const mode of ['demo', 'test']) await scenario(`${mode} keeps login fields blank and preserves role-scoped actions`, async () => {
     const f = await fixture({ mode })
     try {
       await f.goto('/login')
-      await f.page.getByText(/② 演示角色/).waitFor()
-      await f.page.getByRole('button', { name: /系统管理员/ }).click()
-      assert.equal(await f.page.getByPlaceholder('请输入账号').inputValue(), 'admin')
+      await f.page.getByText('演示环境 · 虚构数据', { exact: true }).waitFor()
+      assert.equal(await f.page.getByPlaceholder('请输入账号').inputValue(), '')
+      assert.equal(await f.page.getByPlaceholder('请输入密码').inputValue(), '')
+      assert.doesNotMatch(await f.page.locator('body').innerText(), /演示角色|store01|dealer01|12345/)
       await f.goto('/oms/platforms')
       await f.page.getByRole('button', { name: '同步订单', exact: true }).waitFor()
       assert.equal(await f.page.getByRole('button', { name: '推送库存', exact: true }).count(), 1)
@@ -200,12 +221,12 @@ try {
         f.state.logoutFailure = failure
         await f.goto('/oms/platforms'); await f.settled()
         await f.page.getByRole('button', { name: /Browser fixture/ }).click()
-        await f.page.getByRole('button', { name: '修改密码', exact: true }).click()
+        await f.page.getByRole('menuitem', { name: '修改密码', exact: true }).click()
         const dialog = f.page.getByRole('dialog', { name: '修改密码' })
         await dialog.waitFor()
         await dialog.getByRole('button', { name: '取消', exact: true }).click()
         await f.page.getByRole('button', { name: /Browser fixture/ }).click()
-        await f.page.getByRole('button', { name: '退出全部会话', exact: true }).click()
+        await f.page.getByRole('menuitem', { name: '退出全部会话', exact: true }).click()
         await f.page.waitForURL('**/login')
         await f.page.getByText(failure ? /未能确认服务端会话撤销/ : /服务端已撤销该账号的全部后台会话/).waitFor()
         assert.equal(await f.page.evaluate(() => localStorage.getItem('gml_token')), null)

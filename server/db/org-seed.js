@@ -28,10 +28,11 @@
 
 import { requireDemoDatabase } from './runtime-policy.js'
 import { seedNow } from './seed-clock.js'
+import { INDUSTRIES } from './index.js'
 
 const INDUSTRY_TREES = {
   cosmetic: {
-    group: { code: 'ORG_HQ', name: '演示美妆连锁总部', short: '总部', region: '华东' },
+    group: { code: 'ORG_HQ', name: INDUSTRIES.cosmetic.accountSetName, short: '总部', region: '华东' },
     regions: [
       {
         code: 'ORG_RG_EC', name: '华东大区', region: '华东',
@@ -49,7 +50,7 @@ const INDUSTRY_TREES = {
     ]
   },
   food: {
-    group: { code: 'ORG_HQ', name: '演示连锁餐饮总部', short: '总部', region: '华东' },
+    group: { code: 'ORG_HQ', name: INDUSTRIES.food.accountSetName, short: '总部', region: '华东' },
     // 央厨（第三轮 B3）：总部下的仓库 + 生产车间，不独立核算。
     // warehouses 里的仓挂央厨组织，但 owner_org_id 归总部（央厨的货是总部的产权）。
     kitchen: { code: 'ORG_CK', name: '中央厨房', region: '华东', warehouses: ['WH90'] },
@@ -333,10 +334,25 @@ export function seedOrgs(db, { industry = 'cosmetic', silent = false, log } = {}
     upUser.run(orgId, u.id)
     insUO.run(u.id, orgId, 'member')
     if (u.role) insUR.run(u.id, u.role)
-    // 门店角色的数据范围限定在本店
-    if (u.role === 'store') db.prepare("UPDATE users SET data_scope='org' WHERE id=?").run(u.id)
-    else if (u.role === 'dealer') db.prepare("UPDATE users SET data_scope='dealer' WHERE id=?").run(u.id)
+    if (u.role === 'dealer') db.prepare("UPDATE users SET data_scope='dealer' WHERE id=?").run(u.id)
   }
+
+  // 样本门店仓是门店组织的下级。旧样本的“仅本组织”会把自己的仓排除在 POS 之外。
+  // 只修复种子中的 storeNN → ST0NN 绑定及旧默认范围，POS 仍须同时满足门店绑定和组织范围。
+  db.prepare(`
+    UPDATE users SET data_scope='subtree'
+    WHERE role='store' AND status='active' AND data_scope IN ('', 'org')
+      AND username GLOB 'store[0-9][0-9]'
+      AND EXISTS (
+        SELECT 1
+        FROM stores s
+        JOIN orgs so ON so.id=s.org_id AND so.type='store' AND so.status='active'
+        JOIN warehouses w ON w.store_id=s.id AND w.type='store' AND w.status='active'
+        JOIN orgs wo ON wo.id=w.org_id AND wo.parent_id=so.id AND wo.type='warehouse' AND wo.status='active'
+        WHERE s.id=users.store_id AND s.org_id=users.org_id AND s.status='active'
+          AND s.code=('ST0' || substr(users.username, 6))
+      )
+  `).run()
 
   // ---------- 8. 组织职能开关 ----------
   const insFn = db.prepare('INSERT OR IGNORE INTO org_functions (org_id, func_code, enabled) VALUES (?,?,1)')

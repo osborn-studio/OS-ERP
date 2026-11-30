@@ -95,7 +95,7 @@ export default function DealerProfile() {
                 <div key={m.month} className="flex items-center gap-3">
                   <span className="w-20 text-[13px] text-ink-800">{m.month}</span>
                   <div className="flex-1 h-2.5 bg-ink-200 rounded-full overflow-hidden">
-                    <div className="h-full rounded-full" style={{ width: `${(Number(m.amount) / max) * 100}%`, background: '#245b4a' }} />
+                    <div className="h-full rounded-full bg-brand-600" style={{ width: `${(Number(m.amount) / max) * 100}%` }} />
                   </div>
                   <span className="w-28 text-right text-[13px] tabular-nums text-ink-800">¥{fmtMoney(m.amount, 0)}</span>
                   <span className="w-14 text-right text-[12px] text-ink-700">{m.orders} 单</span>

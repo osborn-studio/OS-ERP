@@ -1,6 +1,6 @@
 {
   "name": "os-erp",
-  "version": "0.2.0-alpha.1",
+  "version": "0.3.0-alpha.1",
   "private": true,
   "type": "module",
   "description": "OS ERP 简易 ERP：商业部署能力建设中的 MIT 项目",

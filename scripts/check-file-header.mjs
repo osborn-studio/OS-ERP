@@ -183,6 +183,14 @@ const DECLARED = [
   // 采购链读接口范围收口（ADR-0017）
   'tests/purchase-chain-scope.test.mjs',
   'tests/purchase-chain-detail-scope.test.mjs',
+  'server/lib/purchase-reconciliation.js',
+  'server/db/migrations/076_purchase_reconciliations.cjs',
+  'server/db/datasets-cosmetic.js',
+  'server/db/datasets-food.js',
+  'server/db/reconciliation-seed.js',
+  'src/pages/purchase/Reconciliations.tsx',
+  'src/components/RoleWorkspace.tsx',
+  'src/constants/role-workspaces.ts',
   // 审批域组织范围（ADR-0037）
   'tests/slow/approval-scope.test.mjs',
   'tests/purchase-action-scope.test.mjs',

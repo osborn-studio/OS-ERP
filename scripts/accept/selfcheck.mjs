@@ -225,7 +225,7 @@ async function mcp(token, name, args, headers = {}) {
   try { payload = JSON.parse(txt) } catch {}
   return { http: r.status, isError: !!j?.result?.isError, rpcError: j?.error || null, payload, j }
 }
-const login = async (username, password = '123456') => {
+const login = async (username, password = '12345') => {
   const r = await api('POST', '/api/auth/login', { body: { username, password, industry: 'cosmetic' } })
   return r.data?.token || null
 }
@@ -347,7 +347,7 @@ ok('admin 停用 viewer 成功', dis.status === 200, { status: dis.status, msg: 
 const afterDisable = await api('GET', '/api/auth/my-permissions', { token: vigTok })
 eq('同一枚旧令牌立刻失效（HTTP 403）', afterDisable.status, 403)
 ok('失效原因是"账号已停用"而不是令牌过期', String(afterDisable.msg || '').includes('停用'), afterDisable.msg)
-const relogin = await api('POST', '/api/auth/login', { body: { username: 'viewer', password: '123456', industry: 'cosmetic' } })
+const relogin = await api('POST', '/api/auth/login', { body: { username: 'viewer', password: '12345', industry: 'cosmetic' } })
 ok('停用后连登录都进不来', relogin.status !== 200, { status: relogin.status, msg: relogin.msg })
 await api('PUT', `/api/auth/users/${targetUser.id}`, { token: admin, body: { status: 'active' } })
 const restored = await api('GET', '/api/auth/my-permissions', { token: vigTok })

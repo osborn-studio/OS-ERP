@@ -113,7 +113,7 @@ export function buildOpenApi() {
       }
     },
     '/api/auth/me': { get: { tags: ['认证'], summary: '当前登录用户', responses: { 200: jsonResp(null) } } },
-    '/api/auth/industries': { get: { tags: ['认证'], summary: '可选行业版本列表（登录页用，公开）', security: [], responses: { 200: jsonResp(null, '{ code, name, label } 数组') } } },
+    '/api/auth/industries': { get: { tags: ['认证'], summary: '账套目录（登录页用，公开）', security: [], responses: { 200: jsonResp(null, '{ code, accountSetName, visible, dealerPortal, name, label } 数组') } } },
     '/api/auth/users': {
       get: { tags: ['认证'], summary: '用户列表（管理员）', parameters: [q('page', '页码'), q('pageSize', '每页条数'), q('keyword', '关键字')], responses: { 200: jsonResp(null) } },
       post: { tags: ['认证'], summary: '新建用户（管理员）', requestBody: body('UserCreate'), responses: { 200: jsonResp(null) } }
@@ -305,6 +305,25 @@ export function buildOpenApi() {
     '/api/purchase/settlements/{id}': { get: { tags: ['采购域'], summary: '结算单详情（已生效核销 / 未生效计划 / 未结清金额分列）。门：内部主体 + 采购读权限；不在调用者组织范围内按不存在处理 404（ADR-0020）', parameters: [idParam], responses: { 200: jsonResp(null), 403: jsonResp(null), 404: jsonResp(null) } } },
     '/api/purchase/settlements/{id}/{action}': { post: { tags: ['采购域'], summary: '结算单流转（submit/audit/settle/void）。ADR-0031：内部主体 + 组织范围；单据不在调用者范围内按不存在处理（404，不泄漏存在性），在任何写之前判定', parameters: [idParam], responses: { 200: jsonResp(null), 403: jsonResp(null), 404: jsonResp(null) } } },
     '/api/purchase/settlement-preview': { get: { tags: ['采购域'], summary: '结算预览（先看金额与差异，不落库）。门：内部主体 + 采购读权限；入库与发票按调用者组织范围汇总（ADR-0020）', responses: { 200: jsonResp(null), 403: jsonResp(null) } } },
+
+    '/api/purchase/reconciliations/options': { get: { tags: ['采购域'], summary: '采购对账的供应商、可见仓库与操作权限', responses: { 200: jsonResp(null), 403: jsonResp(null) } } },
+    '/api/purchase/reconciliations/preview': { get: {
+      tags: ['采购域'], summary: '按供应商、仓库和业务日查询记账来源。每日方式按收货减退货汇总，保留来源单。',
+      parameters: [q('supplier_id', '供应商', true), q('warehouse_id', '仓库', true), q('period_start', '开始日期', true), q('period_end', '结束日期', true), q('match_mode', 'document（默认）或 daily')],
+      responses: { 200: jsonResp(null), 400: jsonResp(null), 403: jsonResp(null), 404: jsonResp(null) }
+    } },
+    '/api/purchase/reconciliations': {
+      get: { tags: ['采购域'], summary: '按仓库组织范围分页查看采购对账单', parameters: [q('supplier_id', '供应商'), q('warehouse_id', '仓库'), q('status', '状态'), q('page', '页码'), q('pageSize', '每页条数')], responses: { 200: jsonResp(null), 403: jsonResp(null) } },
+      post: { tags: ['采购域'], summary: '保存采购对账草稿和逐行差异', requestBody: body('PurchaseReconciliationCreate'), responses: { 200: jsonResp(null), 400: jsonResp(null), 403: jsonResp(null), 409: jsonResp(null) } }
+    },
+    '/api/purchase/reconciliations/{id}': {
+      get: { tags: ['采购域'], summary: '查看对账单快照、来源和差异', parameters: [idParam], responses: { 200: jsonResp(null), 403: jsonResp(null), 404: jsonResp(null) } },
+      put: { tags: ['采购域'], summary: '修改供应商账单并刷新 ERP 来源快照', parameters: [idParam], requestBody: body('PurchaseReconciliationUpdate'), responses: { 200: jsonResp(null), 403: jsonResp(null), 404: jsonResp(null), 409: jsonResp(null) } }
+    },
+    '/api/purchase/reconciliations/{id}/confirm': { post: {
+      tags: ['采购域'], summary: '检查实时 ERP 来源与逐行差异后确认对账单', parameters: [idParam],
+      requestBody: body('PurchaseReconciliationRevision'), responses: { 200: jsonResp(null), 403: jsonResp(null), 404: jsonResp(null), 409: jsonResp(null) }
+    } },
 
     '/api/purchase/payments': {
       get: { tags: ['采购域'], summary: '付款单列表。门：内部主体 + 采购读权限（与 /chain/todos 同一道门）；内容按调用者组织范围过滤，范围为空返回空结果（ADR-0017），summary 合计同口径', parameters: [q('status', '状态'), q('supplier_id', '供应商')], responses: { 200: jsonResp(null), 403: jsonResp(null) } },
@@ -1743,8 +1762,41 @@ export function buildOpenApi() {
           properties: {
             username: { type: 'string', example: 'admin' },
             password: { type: 'string', example: '12345' },
-            industry: { type: 'string', enum: ['cosmetic', 'food', 'apparel'], example: 'cosmetic', description: '行业版本，缺省为 cosmetic' }
+            industry: { type: 'string', enum: ['cosmetic', 'food', 'apparel'], example: 'cosmetic', description: '行业版本，缺省为 cosmetic' },
+            portal: { type: 'string', enum: ['dealer'], description: '经销商入口，要求账套开放经销商入口且账号已绑定经销商。省略时使用普通登录。' }
           }
+        },
+        PurchaseReconciliationLine: {
+          type: 'object', required: ['source_type', 'doc_no', 'amount'],
+          properties: {
+            source_type: { type: 'string', enum: ['receipt', 'return', 'daily'] },
+            doc_no: { type: 'string', description: '收货或退货单号。按日对账时填 YYYY-MM-DD。' },
+            qty: { type: 'number', nullable: true, description: '单据模式必须填写非负数。按日填净数量，可为空。' },
+            amount: { type: 'number', description: '单据模式填写非负数。按日填写收货减退货的净额，可为负数。' }
+          }
+        },
+        PurchaseReconciliationDeclaration: {
+          type: 'object',
+          properties: {
+            supplier_reference: { type: 'string', nullable: true }, remark: { type: 'string', nullable: true },
+            supplier_lines: { type: 'array', items: { $ref: '#/components/schemas/PurchaseReconciliationLine' } }
+          }
+        },
+        PurchaseReconciliationRevision: {
+          type: 'object', required: ['revision'], properties: { revision: { type: 'integer', minimum: 1 } }
+        },
+        PurchaseReconciliationCreate: {
+          allOf: [{ $ref: '#/components/schemas/PurchaseReconciliationDeclaration' }, {
+            type: 'object', required: ['supplier_id', 'warehouse_id', 'period_start', 'period_end'],
+            properties: {
+              supplier_id: { type: 'integer' }, warehouse_id: { type: 'integer' },
+              period_start: { type: 'string', format: 'date' }, period_end: { type: 'string', format: 'date' },
+              match_mode: { type: 'string', enum: ['document', 'daily'], default: 'document' }
+            }
+          }]
+        },
+        PurchaseReconciliationUpdate: {
+          allOf: [{ $ref: '#/components/schemas/PurchaseReconciliationDeclaration' }, { $ref: '#/components/schemas/PurchaseReconciliationRevision' }]
         },
         // ---- 系统参数（批次 R）----
         SettingWrite: {

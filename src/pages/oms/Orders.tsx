@@ -19,6 +19,7 @@
  */
 
 import { useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import api from '../../api/client'
 import { useRuntimeCapabilities } from '../../store/runtime-capabilities'
 import { useAuth } from '../../store/auth'
@@ -34,13 +35,22 @@ export default function OmsOrders() {
   const canSimulate = enabled('oms_simulation') && is('sales', 'warehouse')
   const o = useOpts()
   const { omsStatus } = useDict()
-  const [tab, setTab] = useState('')
+  const [searchParams, setSearchParams] = useSearchParams()
+  const tab = searchParams.get('status') || ''
   const [keyword, setKeyword] = useState('')
   const [platformId, setPlatformId] = useState('')
   const [range, setRange] = useState({ from: '', to: '' })
   const [selected, setSelected] = useState<number[]>([])
   const [detail, setDetail] = useState<any>(null)
-  const { list, total, loading, page, pageSize, setPage, reload } = useList('/oms/orders', {})
+  const { list, total, loading, page, pageSize, setPage, reload } = useList('/oms/orders', { status: tab })
+
+  const changeTab = (status: string) => {
+    const next = new URLSearchParams(searchParams)
+    if (status) next.set('status', status)
+    else next.delete('status')
+    setPage(1)
+    setSearchParams(next, { replace: true })
+  }
 
   const filtered = list.filter((r: any) => {
     if (tab && r.status !== tab) return false
@@ -93,7 +103,7 @@ export default function OmsOrders() {
           <Tabs
             tabs={[{ key: '', label: '全部' }, ...omsStatus.map((s) => ({ key: String(s.value), label: s.label }))]}
             value={tab}
-            onChange={setTab}
+            onChange={changeTab}
           />
         </div>
       </Card>

@@ -28,7 +28,7 @@ import { hasDealer } from '../../constants/capabilities'
 function SupplierTable() {
   const { label } = useDict()
   const { industry } = useAuth()
-  const supplierDesc = industry === 'apparel' ? '面料 / 辅料 / 成衣代工（OEM）供应商' : '化妆品原料 / 包材 / OEM 供应商'
+  const supplierDesc = industry === 'food' ? '食材 / 包材 / 中央厨房供货方' : industry === 'apparel' ? '面料 / 辅料 / 成衣代工（OEM）供应商' : '化妆品原料 / 包材 / OEM 供应商'
   const fields: FieldDef[] = [
     { key: 'code', label: '供应商编码', width: 110, required: true },
     { key: 'name', label: '供应商名称', width: 220, required: true },
@@ -129,7 +129,7 @@ export default function Partners() {
     <div>
       <h1 className="text-[17px] font-medium text-slate-800 mb-1">{showDealer ? '供应商 / 经销商' : '供应商'}</h1>
       <p className="text-[12px] text-slate-400 mb-3">
-        {showDealer ? '采购上游与分销下游的合作方主数据' : '采购上游的合作方主数据（本行业版本为总部直营，无经销商）'}
+        {showDealer ? '采购上游与分销下游的合作方主数据' : '采购上游的合作方主数据'}
       </p>
       {showDealer && (
         <Card pad={false}>

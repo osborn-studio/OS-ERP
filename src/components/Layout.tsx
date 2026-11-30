@@ -17,18 +17,21 @@
  *     放错会让客户按业务找功能时找不到。
  * ============================================================================
  */
-import { NavLink, Outlet, useLocation } from 'react-router-dom'
-import { useEffect, useState } from 'react'
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
 import {
   LayoutDashboard, Package, ShoppingCart, ShoppingBag, Boxes, Users2,
-  Store, Globe, Settings, ChevronDown, LogOut, Menu, Factory, BarChart3, Sparkles, Wrench, ClipboardList, Wallet, ShieldCheck, Ticket, Bot
+  Store, Globe, Settings, ChevronDown, LogOut, Menu, Factory, BarChart3, Sparkles, Wrench, ClipboardList, Wallet, ShieldCheck, Ticket, Bot, Search, X, BookOpen, PlayCircle, ArrowUpRight, PanelLeftClose, PanelLeftOpen
 } from 'lucide-react'
 import { useAuth, ROLE_LABEL } from '../store/auth'
 // 产品名的唯一出处（见 src/constants/brand.ts）
 import { PRODUCT_NAME, PRODUCT_SUBTITLE, PRODUCT_GLYPH } from '../constants/brand'
-import { ToastHost } from './ui'
+import { Modal, ToastHost } from './ui'
+import { workspaceEntries, searchWorkspaceEntries, currentWorkspaceEntry, recentWorkspaceEntries } from '../utils/workspace-navigation'
 import { useRuntimeCapabilities, type RuntimeCapability } from '../store/runtime-capabilities'
 import { CapabilityStatus } from './CapabilityGate'
+import { hasDealer } from '../constants/capabilities'
+import { canOpenWorkspaceTask, type WorkspaceAccount } from '../constants/role-workspaces'
 import ChangePasswordDialog from './ChangePasswordDialog'
 
 /**
@@ -83,7 +86,7 @@ const rolesOf = (...groups: string[]) => [...new Set(groups.flatMap((g) => ROLE_
 /** 菜单表：**导出**给「角色与权限」页做"这个角色能看到哪些菜单"的预览 ——
  *  预览必须与真实渲染同源，否则那一页会变成"说明书和实物不一致"。 */
 export const MENUS: MenuItem[] = [
-  { key: 'dashboard', label: '经营看板', icon: LayoutDashboard, path: '/' },
+  { key: 'dashboard', label: '工作台', icon: LayoutDashboard, path: '/' },
   { key: 'ai', label: 'AI 数据承接台', icon: Sparkles, path: '/ai', roles: rolesOf('exec', 'supply', 'sell', 'money', 'viewer') },
   // 订货中心：门店要货与经销商订货的统一入口（模块 12A）
   { key: 'order-center', label: '订货中心', icon: ShoppingBag, path: '/order-center', roles: rolesOf('exec', 'supply', 'sell', 'shop', 'dealer') },
@@ -100,7 +103,7 @@ export const MENUS: MenuItem[] = [
     ]
   },
   {
-    key: 'purchase', label: '采购管理', icon: Factory, roles: rolesOf('exec', 'supply', 'stock', 'money'), children: [
+    key: 'purchase', label: '供应链采购', icon: Factory, roles: rolesOf('exec', 'supply', 'stock', 'money'), children: [
       // 采购工作台放最前：它按九环节横排，是进采购域的门
       { key: 'pw', label: '采购工作台', path: '/purchase/workbench' },
       { key: 'prq', label: '请购单', path: '/purchase/requisitions' },
@@ -108,6 +111,7 @@ export const MENUS: MenuItem[] = [
       { key: 'pr', label: '收货单', path: '/purchase/receipts' },
       { key: 'qc', label: '采购质检', path: '/purchase/inspections' },
       { key: 'pi', label: '采购发票', path: '/purchase/invoices', roles: rolesOf('exec', 'supply', 'money') },
+      { key: 'prc', label: '采购对账', path: '/purchase/reconciliations' },
       { key: 'pst', label: '采购结算', path: '/purchase/settlements', roles: rolesOf('exec', 'supply', 'money') },
       { key: 'pay', label: '付款单', path: '/purchase/payments', roles: rolesOf('exec', 'supply', 'money') },
       { key: 'ap', label: '应付台账', path: '/purchase/payables', roles: rolesOf('exec', 'supply', 'money') },
@@ -268,20 +272,23 @@ function inIndustry(industries: string[] | undefined, industry: string) {
  * 两个维度都在这里判，页面里不要再写一遍 —— 否则"某个入口在別处漏出来"就是必然。
  */
 /** 对外导出：某角色在某行业下能看到的菜单（角色权限页的预览用，与真实渲染同一条判据） */
-export function menusForRole(role: string, industry: string, enabled: (id: RuntimeCapability) => boolean = () => false): { key: string; label: string; children?: { key: string; label: string }[] }[] {
-  return filterMenus(role, industry, MENUS, enabled).map((m) => ({
+export function menusForRole(role: string, industry: string, enabled: (id: RuntimeCapability) => boolean = () => false, account?: WorkspaceAccount): { key: string; label: string; children?: { key: string; label: string }[] }[] {
+  return filterMenus(role, industry, MENUS, enabled, account).map((m) => ({
     key: m.key,
     label: m.label,
     children: m.children ? m.children.map((c) => ({ key: c.key, label: c.label })) : undefined
   }))
 }
 
-function filterMenus(role: string, industry: string, menus: MenuItem[], enabled: (id: RuntimeCapability) => boolean): MenuItem[] {
+function filterMenus(role: string, industry: string, menus: MenuItem[], enabled: (id: RuntimeCapability) => boolean, account?: WorkspaceAccount): MenuItem[] {
+  const permitted = (path?: string) => !path || !account || canOpenWorkspaceTask(path, account)
   const out: MenuItem[] = []
   for (const m of menus) {
-    if (!canSee(m.roles, role) || !inIndustry(m.industries, industry) || (m.capability && !enabled(m.capability))) continue
+    if (m.key === 'order-center' && role === 'dealer' && !hasDealer(industry)) continue
+    if (!canSee(m.roles, role) || !inIndustry(m.industries, industry) || (m.capability && !enabled(m.capability)) || !permitted(m.path)) continue
     if (m.children) {
-      const ch = m.children.filter((c) => canSee(c.roles, role) && inIndustry(c.industries, industry) && (!c.capability || enabled(c.capability)))
+      const ch = m.children.filter((c) => canSee(c.roles, role) && inIndustry(c.industries, industry) && (!c.capability || enabled(c.capability)) && permitted(c.path))
+        .map((c) => c.key === 'partners' && !hasDealer(industry) ? { ...c, label: '供应商' } : c)
       if (!ch.length) continue
       out.push({ ...m, children: ch })
     } else {
@@ -293,211 +300,216 @@ function filterMenus(role: string, industry: string, menus: MenuItem[], enabled:
 
 export default function Layout() {
   const { user, logout, industry } = useAuth()
-  const { enabled } = useRuntimeCapabilities()
+  const { enabled, isDemo } = useRuntimeCapabilities()
+  const loc = useLocation()
+  const navigate = useNavigate()
+  const [collapsed, setCollapsed] = useState(false)
+  const [openKeys, setOpenKeys] = useState<string[]>([])
+  const [drawer, setDrawer] = useState(false)
+  const [desktop, setDesktop] = useState(() => window.matchMedia('(min-width: 1024px)').matches)
+  const [userMenu, setUserMenu] = useState(false)
   const [changingPassword, setChangingPassword] = useState(false)
   const [loggingOut, setLoggingOut] = useState(false)
-  const loc = useLocation()
-  const [collapsed, setCollapsed] = useState(false)
-  const [openKeys, setOpenKeys] = useState<string[]>(['dashboard'])
-  const [userMenu, setUserMenu] = useState(false)
-  const [drawer, setDrawer] = useState(false)
-  // AG10：登录后的停用角色提示（服务端 notice_code）；按停用角色集合记住关闭，集合变化会重新出现
+  const [searchOpen, setSearchOpen] = useState(false)
+  const [query, setQuery] = useState('')
+  const [recentPaths, setRecentPaths] = useState<string[]>([])
+  const sidebarRef = useRef<HTMLElement>(null)
+  const workspaceRef = useRef<HTMLDivElement>(null)
+  const drawerButtonRef = useRef<HTMLButtonElement>(null)
+  const userMenuRef = useRef<HTMLDivElement>(null)
+  const searchInputRef = useRef<HTMLInputElement>(null)
+  const drawerFocusTargetRef = useRef<'trigger' | 'main' | null>(null)
+  const drawerFocusStateRef = useRef({ drawer, searchOpen })
+  drawerFocusStateRef.current = { drawer, searchOpen }
+  const verified = Array.isArray(user?.permissions) ? user : undefined
+  const menus = filterMenus(user?.role || 'viewer', industry, MENUS, enabled, verified)
+  const entries = workspaceEntries(menus)
+  const current = currentWorkspaceEntry(entries, loc.pathname)
+  const results = searchWorkspaceEntries(entries, query)
+  const recentKey = `suite:erp:recent:${encodeURIComponent(String(user?.id || user?.username || 'anonymous'))}:${industry}`
+  const recent = recentWorkspaceEntries(JSON.stringify(recentPaths), entries)
+  const accountSetName = user?.accountSetName
+  const roleName = user?.roleName || ROLE_LABEL[user?.role] || user?.role
   const inactiveKey = Array.isArray(user?.roles_inactive) ? user.roles_inactive.join(',') : ''
   const [dismissedNotice, setDismissedNotice] = useState('')
   const showRoleNotice = user?.notice_code === 'ROLE_INACTIVE_NOTICE' && !!user?.notice_message && dismissedNotice !== inactiveKey
 
-  useEffect(() => {
-    const hit = MENUS.find((m) => m.children?.some((c) => loc.pathname.startsWith(c.path)))
-    if (hit && !openKeys.includes(hit.key)) setOpenKeys((k) => [...k, hit.key])
-    setUserMenu(false)
+  const closeDrawer = (target: 'trigger' | 'main' = 'trigger') => {
+    drawerFocusTargetRef.current = target
     setDrawer(false)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loc.pathname])
+  }
 
-  const menus = filterMenus(user?.role || 'viewer', industry, MENUS, enabled)
+  useEffect(() => {
+    const media = window.matchMedia('(min-width: 1024px)')
+    const resize = () => { setDesktop(media.matches); if (media.matches) setDrawer(false) }
+    media.addEventListener('change', resize)
+    return () => media.removeEventListener('change', resize)
+  }, [])
 
-  const toggle = (k: string) => setOpenKeys((ks) => (ks.includes(k) ? ks.filter((x) => x !== k) : [...ks, k]))
-
-  const currentTitle = (() => {
-    for (const m of menus) {
-      if (m.path && (m.path === '/' ? loc.pathname === '/' : loc.pathname.startsWith(m.path))) return m.label
-      // 子菜单按路径长度倒序匹配，避免 /dealers 抢走 /dealers/policies
-      const children = [...(m.children || [])].sort((a, b) => b.path.length - a.path.length)
-      for (const c of children) {
-        if (loc.pathname === c.path || loc.pathname.startsWith(c.path + '/')) return `${m.label} · ${c.label}`
-      }
+  useEffect(() => {
+    if (sidebarRef.current) sidebarRef.current.inert = !desktop && !drawer
+    if (workspaceRef.current) workspaceRef.current.inert = !desktop && drawer
+    if (!drawer && drawerFocusTargetRef.current) {
+      const target = drawerFocusTargetRef.current
+      drawerFocusTargetRef.current = null
+      // Restore only after the workspace is interactive, without stealing a search dialog's focus.
+      const frame = window.requestAnimationFrame(() => {
+        if (drawerFocusStateRef.current.drawer || drawerFocusStateRef.current.searchOpen) return
+        const element = target === 'main'
+          ? workspaceRef.current?.querySelector<HTMLElement>('#erp-main-content')
+          : drawerButtonRef.current
+        element?.focus()
+      })
+      return () => window.cancelAnimationFrame(frame)
     }
-    return PRODUCT_NAME
-  })()
+    if (!desktop && drawer) {
+      sidebarRef.current?.querySelector<HTMLElement>('button, a')?.focus()
+      const close = (event: KeyboardEvent) => {
+        if (event.key === 'Escape') closeDrawer()
+        if (event.key === 'Tab') {
+          const nodes = [...(sidebarRef.current?.querySelectorAll<HTMLElement>('a[href], button:not([disabled])') || [])]
+          const first = nodes[0], last = nodes[nodes.length - 1]
+          if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus() }
+          else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus() }
+        }
+      }
+      document.addEventListener('keydown', close)
+      return () => { document.removeEventListener('keydown', close); if (workspaceRef.current) workspaceRef.current.inert = false }
+    }
+  }, [desktop, drawer])
+
+  useEffect(() => {
+    const keydown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault(); setQuery(''); setSearchOpen((value) => !value)
+      }
+      if (event.key === 'Escape') setUserMenu(false)
+    }
+    const outside = (event: PointerEvent) => {
+      if (!userMenuRef.current?.contains(event.target as Node)) setUserMenu(false)
+    }
+    document.addEventListener('keydown', keydown)
+    document.addEventListener('pointerdown', outside)
+    return () => { document.removeEventListener('keydown', keydown); document.removeEventListener('pointerdown', outside) }
+  }, [])
+
+  useEffect(() => {
+    if (searchOpen) searchInputRef.current?.focus()
+  }, [searchOpen])
+
+  useEffect(() => {
+    setUserMenu(false); if (drawer) closeDrawer('main'); setSearchOpen(false)
+    const hit = menus.find((menu) => menu.children?.some((child) => current?.path === child.path))
+    if (hit) setOpenKeys((keys) => keys.includes(hit.key) ? keys : [...keys, hit.key])
+    let paths: string[] = []
+    try { paths = recentWorkspaceEntries(localStorage.getItem(recentKey), entries).map((entry) => entry.path) } catch { /* Storage can be unavailable in private sessions. */ }
+    if (current) paths = [current.path, ...paths.filter((path) => path !== current.path)].slice(0, 6)
+    setRecentPaths(paths)
+    try { localStorage.setItem(recentKey, JSON.stringify(paths)) } catch { /* Navigation still works without persisted shortcuts. */ }
+    // Recent entries are re-filtered against the currently visible menu on every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loc.pathname, recentKey])
+
+  const toggle = (key: string) => {
+    if (collapsed && desktop) setCollapsed(false)
+    setOpenKeys((keys) => keys.includes(key) ? keys.filter((item) => item !== key) : [...keys, key])
+  }
 
   return (
-    <div className="h-full flex">
+    <div className="suite-shell">
       <ToastHost />
-      {/* 移动端遮罩 */}
-      {drawer && (
-        <div className="fixed inset-0 bg-black/30 z-30 lg:hidden" onClick={() => setDrawer(false)} />
-      )}
-      {/* 侧边栏：小屏抽屉，大屏固定 */}
-      <aside
-        className={`fixed lg:static inset-y-0 left-0 z-40 ${drawer ? 'translate-x-0' : '-translate-x-full'} lg:translate-x-0 ${collapsed ? 'w-[60px]' : 'w-[212px]'} shrink-0 bg-white border-r border-slate-200 flex flex-col transition-transform lg:transition-all`}
-      >
-        <div className="h-14 flex items-center gap-2 px-3 border-b border-ink-300">
-          <div
-            className="w-7 h-7 rounded-md text-white flex items-center justify-center text-[13px] font-medium shrink-0 title-serif shadow-glow"
-            style={{ background: 'linear-gradient(135deg,#185fa5 0%,#2b82c9 58%,#06b6d4 100%)' }}
-          >
-            {PRODUCT_GLYPH}
-          </div>
-          {!collapsed && (
-            <div className="min-w-0">
-              <div className="text-[13px] font-medium text-ink-900 truncate title-serif">{PRODUCT_NAME}</div>
-              <div className="flex items-center gap-1 mt-0.5">
-                <span className="text-[10px] leading-4 px-1 rounded border border-tech-200 bg-tech-50 text-tech-700 shrink-0">
-                  {enabled('agent_access') ? 'MCP 演示可用' : '业务管理'}
-                </span>
-                <span className="text-[11px] text-ink-600 truncate" title={PRODUCT_SUBTITLE}>
-                  {user?.industryName ? `${user.industryName}版` : industry === 'apparel' ? '服装版（开发中）' : industry === 'food' ? '连锁餐饮版' : '美妆连锁版'}
-                </span>
-              </div>
-            </div>
-          )}
+      <a href="#erp-main-content" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[100] focus:bg-white focus:p-3">跳到主要内容</a>
+      {drawer && !desktop && <button type="button" className="suite-sidebar-overlay" aria-label="关闭导航菜单" onClick={() => closeDrawer()} />}
+      <aside ref={sidebarRef} aria-label="ERP 功能导航" className={`suite-sidebar ${collapsed && desktop ? 'suite-sidebar-collapsed' : ''} ${drawer ? 'suite-sidebar-open' : ''}`}>
+        <div className="suite-brand">
+          <div className="suite-brand-mark" aria-hidden="true">{PRODUCT_GLYPH}</div>
+          {(!collapsed || !desktop) && <div className="min-w-0 flex-1"><div className="suite-brand-name">{PRODUCT_NAME}</div><div className="suite-brand-meta" title={PRODUCT_SUBTITLE}>{PRODUCT_SUBTITLE}</div></div>}
+          {!desktop && <button type="button" className="btn-ghost btn-sm !px-1.5" aria-label="关闭导航菜单" onClick={() => closeDrawer()}><X size={16} /></button>}
         </div>
-        <div className="h-[2px] shrink-0" style={{ background: 'linear-gradient(90deg,#185fa5 0%,#06b6d4 55%,transparent 100%)' }} />
-
-        <nav className="flex-1 overflow-y-auto py-2">
-          {menus.map((m) => {
-            const Icon = m.icon
-            if (m.path) {
-              return (
-                <NavLink
-                  key={m.key}
-                  to={m.path}
-                  className={({ isActive }) =>
-                    `flex items-center gap-2.5 mx-2 px-2.5 h-9 rounded-md text-[13px] ${
-                      isActive ? 'bg-brand-50 text-brand-700 font-medium' : 'text-slate-600 hover:bg-slate-50'
-                    }`
-                  }
-                >
-                  {Icon && <Icon size={16} className="shrink-0" />}
-                  {!collapsed && <span className="truncate">{m.label}</span>}
-                </NavLink>
-              )
-            }
-            const open = openKeys.includes(m.key)
-            return (
-              <div key={m.key}>
-                <div
-                  className="flex items-center gap-2.5 mx-2 px-2.5 h-9 rounded-md text-[13px] text-slate-600 hover:bg-slate-50 cursor-pointer"
-                  onClick={() => (collapsed ? setCollapsed(false) : toggle(m.key))}
-                >
-                  {Icon && <Icon size={16} className="shrink-0" />}
-                  {!collapsed && (
-                    <>
-                      <span className="flex-1 truncate">{m.label}</span>
-                      <ChevronDown size={14} className={`transition-transform ${open ? '' : '-rotate-90'}`} />
-                    </>
-                  )}
-                </div>
-                {open && !collapsed && (
-                  <div className="mt-0.5 mb-1">
-                    {m.children!.map((c) => (
-                      <NavLink
-                        key={c.key}
-                        to={c.path}
-                        className={({ isActive }) =>
-                          `flex items-center h-8 pl-9 pr-3 mx-2 rounded-md text-[13px] ${
-                            isActive ? 'text-brand-700 font-medium bg-brand-50/70' : 'text-slate-500 hover:text-slate-700 hover:bg-slate-50'
-                          }`
-                        }
-                      >
-                        <span className="truncate">{c.label}</span>
-                      </NavLink>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )
+        <nav className="flex-1 overflow-y-auto py-3" aria-label="业务模块">
+          {(!collapsed || !desktop) && <div className="suite-nav-section">业务工作空间</div>}
+          {menus.map((menu) => {
+            const Icon = menu.icon
+            if (menu.path) return <NavLink key={menu.key} to={menu.path} end={menu.path === '/'} title={menu.label} className="suite-nav-item" onClick={() => { if (!desktop) closeDrawer('main') }}>
+              {Icon && <Icon size={17} aria-hidden="true" />}{(!collapsed || !desktop) && <span>{menu.label}</span>}
+            </NavLink>
+            const open = openKeys.includes(menu.key)
+            const active = menu.children?.some((child) => current?.path === child.path)
+            return <div className="suite-nav-group" key={menu.key}>
+              <button type="button" className={`suite-nav-button ${active ? 'is-active' : ''}`} title={menu.label} aria-label={menu.label} aria-expanded={open && (!collapsed || !desktop)} aria-controls={`erp-nav-${menu.key}`} onClick={() => toggle(menu.key)}>
+                {Icon && <Icon size={17} aria-hidden="true" />}{(!collapsed || !desktop) && <><span className="flex-1 text-left">{menu.label}</span><ChevronDown size={14} className={open ? '' : '-rotate-90'} aria-hidden="true" /></>}
+              </button>
+              {open && (!collapsed || !desktop) && <div id={`erp-nav-${menu.key}`} className="suite-nav-items">
+                {menu.children!.map((child) => <NavLink key={child.key} to={child.path} end className="suite-nav-item" title={child.label} onClick={() => { if (!desktop) closeDrawer('main') }}><span>{child.label}</span></NavLink>)}
+              </div>}
+            </div>
           })}
         </nav>
-
-        <div className="p-2 border-t border-slate-200">
-          <button className="btn-ghost btn-sm w-full" onClick={() => setCollapsed((c) => !c)}>
-            <Menu size={14} />
-            {!collapsed && <span>收起菜单</span>}
-          </button>
+        <div className="suite-sidebar-footer">
+          <div className={`flex ${collapsed && desktop ? 'flex-col' : 'flex-wrap'} gap-1`}>
+            <a href="/docs/manual.html" target="_blank" rel="noreferrer" title="操作手册" aria-label="操作手册" className="suite-nav-item gap-1.5 px-2">
+              <BookOpen size={16} aria-hidden="true" />{(!collapsed || !desktop) && '操作手册'}
+            </a>
+            {isDemo && (
+              <a href="/docs/demo-flow.html" target="_blank" rel="noreferrer" title="演示手册" aria-label="演示手册" className="suite-nav-item gap-1.5 px-2">
+                <PlayCircle size={16} aria-hidden="true" />{(!collapsed || !desktop) && '演示手册'}
+              </a>
+            )}
+          </div>
+          {desktop && <button type="button" className="suite-nav-button" onClick={() => setCollapsed((value) => !value)} aria-label={collapsed ? '展开菜单' : '收起菜单'}>
+            {collapsed ? <PanelLeftOpen size={17} /> : <><PanelLeftClose size={17} /><span>收起菜单</span></>}
+          </button>}
         </div>
       </aside>
-
-      {/* 主区域 */}
-      <div className="flex-1 min-w-0 flex flex-col">
-        <header className="h-14 bg-white border-b border-ink-300 flex items-center justify-between px-3 lg:px-4 shrink-0 gap-2">
-          <div className="flex items-center gap-2 min-w-0">
-            <button className="lg:hidden w-8 h-8 flex items-center justify-center text-slate-500" onClick={() => setDrawer(true)}>
-              <Menu size={18} />
-            </button>
-            <div className="text-[14px] font-medium text-ink-900 title-serif truncate">{currentTitle}</div>
+      <div ref={workspaceRef} className="flex-1 min-w-0 flex flex-col">
+        <header className="suite-topbar">
+          <div className="flex items-center gap-3 min-w-0">
+            {!desktop && <button ref={drawerButtonRef} type="button" className="btn-ghost btn-sm !px-2" aria-label="打开导航菜单" aria-expanded={drawer} onClick={() => setDrawer(true)}><Menu size={18} /></button>}
+            <div className="suite-breadcrumb"><span>ERP</span><span aria-hidden="true">/</span><span className="hidden sm:inline">{current?.group || '工作空间'}</span><span aria-hidden="true" className="hidden sm:inline">/</span><strong>{current?.title || PRODUCT_NAME}</strong></div>
           </div>
-          <div className="flex items-center gap-2 lg:gap-3">
-            <a href="/pos" target="_blank" rel="noreferrer" className="hidden sm:flex text-[12px] text-slate-400 hover:text-brand-700 items-center gap-1">
-              <Store size={13} /> 门店 POS
-            </a>
-            {enabled('public_mall') && <a href="/mall" target="_blank" rel="noreferrer" className="hidden sm:flex text-[12px] text-slate-400 hover:text-brand-700 items-center gap-1">
-              <Globe size={13} /> 线上商城
-            </a>}
-            <a href="/api/openapi.json" target="_blank" rel="noreferrer" className="hidden md:flex text-[12px] text-slate-400 hover:text-brand-700 items-center gap-1">
-              <BarChart3 size={13} /> API 文档
-            </a>
-            <div className="relative">
-              <button
-                className="flex items-center gap-2 h-9 px-2 rounded-md hover:bg-slate-50"
-                onClick={() => setUserMenu((v) => !v)}
-              >
-                <div className="w-7 h-7 rounded-full bg-brand-100 text-brand-700 flex items-center justify-center text-[12px] font-medium">
-                  {(user?.name || 'U').slice(0, 1)}
-                </div>
-                <div className="text-left leading-tight">
-                  <div className="text-[13px] text-slate-700">{user?.name}</div>
-                  <div className="text-[11px] text-slate-400">{ROLE_LABEL[user?.role] || user?.role}</div>
-                </div>
-                <ChevronDown size={14} className="text-slate-400" />
+          <div className="flex items-center gap-2 sm:gap-4">
+            <button type="button" className="suite-function-search" data-testid="workspace-search-open" onClick={() => { setQuery(''); setSearchOpen(true) }} aria-label="查找功能与页面"><Search size={16} /><span className="hidden md:inline">查找功能与页面</span><kbd className="hidden lg:inline">⌘ / Ctrl K</kbd></button>
+            <div className="relative" ref={userMenuRef}>
+              <button type="button" className="suite-user-button" aria-haspopup="menu" aria-expanded={userMenu} onClick={() => setUserMenu((value) => !value)}>
+                <span className="w-8 h-8 rounded-full bg-brand-50 text-brand-700 flex items-center justify-center font-semibold">{(user?.name || 'U').slice(0, 1)}</span>
+                <span className="hidden sm:block text-left"><span className="block text-[13px] font-medium">{user?.name}</span><span className="block text-[11px] text-ink-600">{roleName}</span></span><ChevronDown size={14} />
               </button>
-              {userMenu && (
-                <div className="absolute right-0 top-11 w-44 bg-white border border-slate-200 rounded-md shadow-lg py-1 z-50">
-                  <div className="px-3 py-2 text-[12px] text-slate-400 border-b border-slate-100">
-                    {user?.username} · {ROLE_LABEL[user?.role] || user?.role}
-                  </div>
-                  <button className="w-full text-left px-3 py-2 text-[13px] text-slate-600 hover:bg-slate-50" onClick={() => { setUserMenu(false); setChangingPassword(true) }}>修改密码</button>
-                  <button
-                    className="w-full text-left px-3 py-2 text-[13px] text-slate-600 hover:bg-slate-50 flex items-center gap-2"
-                    disabled={loggingOut}
-                    onClick={async () => {
-                      setLoggingOut(true)
-                      try { await logout() } finally { setLoggingOut(false) }
-                    }}
-                  >
-                    <LogOut size={14} /> {loggingOut ? '正在退出…' : '退出全部会话'}
-                  </button>
-                </div>
-              )}
+              {userMenu && <div role="menu" aria-label="账号操作" className="absolute right-0 top-12 w-48 rounded-lg border border-ink-200 bg-white shadow-soft py-1 z-50">
+                <div className="px-3 py-2 text-xs text-ink-600 border-b border-ink-100">{user?.username}{accountSetName && ` · ${accountSetName}`}</div>
+                <button type="button" role="menuitem" className="w-full text-left px-3 py-2.5 text-[13px] hover:bg-ink-50" onClick={() => { setUserMenu(false); setChangingPassword(true) }}>修改密码</button>
+                <button type="button" role="menuitem" className="w-full text-left px-3 py-2.5 text-[13px] hover:bg-ink-50 flex items-center gap-2" disabled={loggingOut} onClick={async () => { setLoggingOut(true); try { await logout() } finally { setLoggingOut(false) } }}><LogOut size={14} />{loggingOut ? '正在退出…' : '退出全部会话'}</button>
+              </div>}
             </div>
           </div>
         </header>
-
-        <main className="flex-1 overflow-y-auto p-3 lg:p-4">
-          {showRoleNotice && (
-            <div role="status" data-testid="role-inactive-banner" data-primary-role-inactive={user.primary_role_inactive ? '1' : '0'} className="mb-3 flex items-start gap-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-[13px] text-amber-800">
-              <div className="flex-1">
-                <span data-testid="role-inactive-banner-text">{user.notice_message}</span>
-                <NavLink to="/system/my-scope" className="underline ml-2">查看我的数据范围</NavLink>
-              </div>
-              <button type="button" className="underline shrink-0" data-testid="role-inactive-banner-dismiss" onClick={() => setDismissedNotice(inactiveKey)}>关闭提示</button>
-            </div>
-          )}
+        <div className="suite-scope-bar">
+          <div className="flex items-center gap-2 flex-wrap">
+            {accountSetName && <span className="suite-scope-chip" data-testid="current-account-set">{accountSetName}</span>}
+            {!loggingOut && <NavLink to="/login" className="link text-xs whitespace-nowrap">切换账套</NavLink>}
+            <span className="text-xs text-ink-600">当前身份：{roleName}</span>
+            {isDemo && <span className="tag bg-amber-50 text-amber-700">演示环境 · 虚构数据</span>}
+          </div>
+          <NavLink to="/system/my-scope" className="link text-xs whitespace-nowrap">我的数据范围 <span aria-hidden="true">→</span></NavLink>
+        </div>
+        {recent.length > 1 && <nav className="suite-recent-links" aria-label="最近使用"><span className="text-xs text-ink-600 shrink-0">最近使用</span>{recent.map((entry) => <NavLink key={entry.path} to={entry.path} end className="text-xs whitespace-nowrap" aria-label={`最近使用：${entry.title}`}>{entry.title}</NavLink>)}</nav>}
+        <main id="erp-main-content" className="suite-content" tabIndex={-1}>
+          {showRoleNotice && <div role="status" data-testid="role-inactive-banner" data-primary-role-inactive={user.primary_role_inactive ? '1' : '0'} className="mb-4 flex items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-[13px] text-amber-800">
+            <div className="flex-1"><span data-testid="role-inactive-banner-text">{user.notice_message}</span><NavLink to="/system/my-scope" className="underline ml-2">查看我的数据范围</NavLink></div>
+            <button type="button" className="underline shrink-0" data-testid="role-inactive-banner-dismiss" onClick={() => setDismissedNotice(inactiveKey)}>关闭提示</button>
+          </div>}
           <CapabilityStatus />
           <Outlet />
           {changingPassword && <ChangePasswordDialog onClose={() => setChangingPassword(false)} />}
         </main>
       </div>
+      <Modal open={searchOpen} title="查找功能与页面" onClose={() => setSearchOpen(false)} width={640}>
+        <p className="text-[13px] text-ink-600 mb-4">按业务名称查找，直接进入当前身份可使用的功能。</p>
+        <div className="relative mb-4"><Search size={17} className="absolute left-3 top-3 text-ink-500" /><input ref={searchInputRef} className="input !pl-10" aria-label="搜索功能" placeholder="搜索采购、库存、应收、审批…" value={query} onChange={(event) => setQuery(event.target.value)} /></div>
+        <div className="max-h-[48vh] overflow-y-auto" aria-label="功能搜索结果">
+          {!results.length && <div role="status" className="py-10 text-center text-sm text-ink-600">未找到可用功能，请换个关键词。</div>}
+          {results.map((entry) => <button type="button" key={entry.key} className="w-full flex items-center justify-between text-left px-3 py-3 rounded-lg hover:bg-brand-50 focus-visible:bg-brand-50" onClick={() => { setSearchOpen(false); navigate(entry.path) }}><span><span className="block text-[13px] font-medium text-ink-900">{entry.title}</span><span className="text-xs text-ink-600">{entry.group}</span></span><ArrowUpRight size={15} className="text-ink-500" /></button>)}
+        </div>
+      </Modal>
     </div>
   )
 }

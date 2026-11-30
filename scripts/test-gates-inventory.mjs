@@ -242,8 +242,8 @@ async function main() {
     })
     return (await r.json().catch(() => ({}))).data?.token || null
   }
-  const whJwt = await loginAs('warehouse', '123456')
-  const purchaseJwt = await loginAs('purchase', '123456')
+  const whJwt = await loginAs('warehouse', '12345')
+  const purchaseJwt = await loginAs('purchase', '12345')
 
   const hpost = async (p, token) => {
     const r = await fetch(`${BASE}/api${p}`, {

@@ -17,6 +17,8 @@ import App from './App'
 import { AuthProvider } from './store/auth'
 import { RuntimeCapabilitiesProvider } from './store/runtime-capabilities'
 import './index.css'
+import './pages/pos/PosShell.css'
+import './pages/pos/PosCashier.css'
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

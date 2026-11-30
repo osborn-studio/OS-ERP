@@ -7,9 +7,9 @@
 <meta name="description" content="环境准备、安装启动、备份恢复与故障排查" />
 <style>
   :root{
-    --brand:#185fa5; --brand-600:#2b82c9; --tech:#06b6d4;
+    --brand:#235dd3; --brand-600:#143e87; --tech:#235dd3;
     --ink-900:#0f172a; --ink-700:#334155; --ink-500:#64748b; --ink-300:#cbd5e1;
-    --bg:#f6f9fc; --line:#e2e8f0;
+    --bg:#f5f7fb; --line:#e2e8f0;
   }
   *{box-sizing:border-box}
   body{margin:0;background:var(--bg);color:var(--ink-900);
@@ -20,8 +20,7 @@
     backdrop-filter:saturate(180%) blur(8px);border-bottom:1px solid var(--line)}
   .top-in{max-width:1280px;margin:0 auto;padding:10px 20px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
   .logo{width:30px;height:30px;border-radius:8px;color:#fff;display:flex;align-items:center;justify-content:center;
-    font-weight:600;font-size:14px;background:linear-gradient(135deg,#185fa5 0%,#2b82c9 58%,#06b6d4 100%);
-    box-shadow:0 6px 16px rgba(24,95,165,.28)}
+    font-weight:600;font-size:14px;background:var(--brand)}
   .brand{font-size:14.5px;font-weight:600}
   .brand small{display:block;font-weight:400;font-size:11.5px;color:var(--ink-500)}
   .tag{font-size:11px;padding:1px 7px;border-radius:999px;border:1px solid var(--line);color:var(--brand);
@@ -94,10 +93,11 @@
     <input class="search" id="q" placeholder="搜索目录…" />
     <a class="back" href="install.html">安装</a>
     <a class="back" href="manual.html">操作</a>
+    <a class="back" href="suite.html">统一操作</a>
     <a class="back" href="demo-flow.html">演示</a>
     <a class="back" href="dev.html">开发与MCP</a>
     <a class="back" href="security.html">安全说明</a>
-    <a class="back" href="http://127.0.0.1:3001/login">返回系统</a>
+    <a class="back" href="/">返回系统</a>
   </div>
 </header>
 <div class="wrap">
@@ -330,15 +330,18 @@ echo $?</code></pre>
 <h2 id="九-演示模式仅-demo不得用于真实数据">九 演示模式（仅 demo，不得用于真实数据）</h2>
 <p>演示模式必须显式开启，且只能使用全新的、专用于演示的实例目录：</p>
 <pre><code>GML_RUNTIME_MODE=demo node scripts/local-manage.mjs start --instance=/srv/erp/demo-only</code></pre>
-<p>演示模式首次启动会生成虚构样本。以下账号<strong>仅存在于演示样本库</strong>，登录时先选行业；已有库若改过密码以库为准。</p>
+<p>演示模式首次启动会生成虚构样本。登录时先选择“丽人化妆品有限公司”或“天意集团”账套。两套账的样本账号统一使用初始密码 <code>12345</code>。已有演示账套如果改过密码，以该账套设置为准。</p>
 <div class="table-wrap"><table><thead><tr><th>角色</th><th>账号</th><th>演示初始密码</th><th>场景</th></tr></thead><tbody><tr><td>管理员</td><td>admin</td><td>12345</td><td>总部功能及系统设置</td></tr>
-<tr><td>供应链主管</td><td>scm</td><td>123456</td><td>采购、库存、生产、质量</td></tr>
-<tr><td>财务</td><td>finance</td><td>123456</td><td>应收、凭证、报表</td></tr>
-<tr><td>门店店长</td><td>store01</td><td>123456</td><td>本店 POS、库存和要货</td></tr>
-<tr><td>经销商</td><td>dealer01</td><td>123456</td><td>美妆版本人订货、对账</td></tr>
-<tr><td>老板</td><td>boss</td><td>123456</td><td>经营查询及授权审批</td></tr>
-<tr><td>只读访客</td><td>viewer</td><td>123456</td><td>授权范围内只读访问</td></tr></tbody></table></div>
-<p>另有 purchase、sales、warehouse，密码同为 123456；餐饮演示不使用经销商角色。这些是公开已知的演示口令，<strong>严禁</strong>出现在任何真实数据库、对外网络或生产交付说明里。后台、POS、商城入口为 /login、/pos、/mall。商城固定验证码、模拟付款、奇门与 MCP 演示适配仅在演示或测试模式可用。</p>
+<tr><td>供应链主管</td><td>scm</td><td>12345</td><td>采购、库存、生产、质量</td></tr>
+<tr><td>采购主管</td><td>purchase</td><td>12345</td><td>请购、订单、收货与采购对账</td></tr>
+<tr><td>销售主管</td><td>sales</td><td>12345</td><td>报价、销售订单、发货与退货</td></tr>
+<tr><td>仓储主管</td><td>warehouse</td><td>12345</td><td>库存、调拨、盘点与出入库</td></tr>
+<tr><td>财务</td><td>finance</td><td>12345</td><td>对账、应收应付、凭证与报表</td></tr>
+<tr><td>门店店长</td><td>store01</td><td>12345</td><td>本店 POS、库存和要货</td></tr>
+<tr><td>经销商</td><td>dealer01</td><td>12345</td><td>丽人账套的本人订货和对账</td></tr>
+<tr><td>老板</td><td>boss</td><td>12345</td><td>经营查询及授权审批</td></tr>
+<tr><td>只读访客</td><td>viewer</td><td>12345</td><td>授权范围内只读访问</td></tr></tbody></table></div>
+<p>天意账套按门店直营场景演示，经销商角色仅用于丽人账套。以上口令仅用于本地虚构样本。后台、POS、商城入口为 /login、/pos、/mall。商城固定验证码、模拟付款、奇门与 MCP 演示适配仅在演示或测试模式可用。</p>
 <p>重置演示：停止服务，把该演示实例的 <code>data</code> 目录改名为 <code>data-before-reset</code>，重新启动即生成新样本。不要在演示中误点 <code>npm run reseed</code>、reset 或测试脚本。生产库带有生产标记，演示模式无法打开或重置它。</p>
 <h2 id="十-常见故障">十 常见故障</h2>
 <div class="table-wrap"><table><thead><tr><th>现象</th><th>检查及处理</th></tr></thead><tbody><tr><td>node 或 npm 找不到</td><td>安装 22.x，重新开终端；检查 PATH</td></tr>

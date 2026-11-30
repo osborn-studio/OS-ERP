@@ -18,7 +18,7 @@
  * 页面：采购工作台
  */
 
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import api from '../../api/client'
 import ScopeNotice, { ScopeBlocked, firstFailure, isBlocked } from '../../components/ScopeNotice'
 import { Card, StatCard, Status, fmtInt, fmtMoney, toast, useFetch } from '../../components/ui'
@@ -117,9 +117,10 @@ export default function PurchaseWorkbench() {
             请购 → 采购订单 → 到货 → 入库 → 发票 → 三单结算 → 付款核销：九个环节各自的账，一页看完
           </p>
         </div>
-        <button className="btn-ghost btn-sm" onClick={refresh}>
-          <RefreshCw size={13} /> 刷新
-        </button>
+        <div className="flex items-center gap-2">
+          <Link to="/purchase/reconciliations" className="btn-ghost btn-sm">采购对账</Link>
+          <button className="btn-ghost btn-sm" onClick={refresh}><RefreshCw size={13} /> 刷新</button>
+        </div>
       </div>
 
       <ScopeNotice failure={failure} rows={scopeRows} loading={loading} />

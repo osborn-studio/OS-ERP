@@ -304,7 +304,7 @@ app.use(errorHandler)
 const httpServer = app.listen(PORT, HOST, () => {
   console.log(`[gml] 服务已启动：http://localhost:${PORT}`)
   console.log(`[gml] 行业版本：${Object.values(INDUSTRIES).map((x) => x.label).join(' / ')}（登录时选择）`)
-  console.log(`[gml] 演示账号：admin / 12345（主管理员，全部模块）· 其余角色账号密码 123456`)
+  if (runtimeMode() !== 'production') console.log('[gml] 演示账号与口令见本地安装手册')
 })
 
 // AE9：MCP 限速桶 db 存储模式的过期桶清理（后台定时器，请求路径从不删除；memory 模式不注册）。

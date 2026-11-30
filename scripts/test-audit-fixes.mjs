@@ -11,6 +11,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { setTimeout as delay } from 'node:timers/promises'
 import { stopAndReport } from './lib/reap.mjs'
+import { runtimeMode } from '../server/runtime.js'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const data = path.resolve(process.env.GML_DATA_DIR || `/tmp/gml-audit-fixes-${process.pid}`)
@@ -42,7 +43,7 @@ async function request(url, token, body) {
   return { status: res.status, body: await res.json() }
 }
 async function login(username, industry) {
-  const res = await request('/api/auth/login', null, { username, password: username === 'admin' ? '12345' : '123456', industry })
+  const res = await request('/api/auth/login', null, { username, password: '12345', industry })
   verify(`${industry}/${username} login`, res.status === 200)
   return res.body.data.token
 }
@@ -64,6 +65,11 @@ try {
     }
     verify(`${industry} authorized AI query`, (await request('/api/ai/query', admin, { intent: 'sales_summary' })).status === 200)
     for (const username of ['store01', 'dealer01', 'sales']) {
+      if (runtimeMode() === 'demo' && industry === 'food' && username === 'dealer01') {
+        const rejected = await request('/api/auth/login', null, { username, password: '12345', industry })
+        verify('food demo rejects legacy dealer login', rejected.status === 401)
+        continue
+      }
       const token = await login(username, industry)
       for (const url of ['/api/accounting/vouchers', '/api/accounting/trial-balance', '/api/ai/schema', '/api/ai/logs']) {
         verify(`${industry}/${username} denied ${url}`, (await request(url, token)).status === 403)

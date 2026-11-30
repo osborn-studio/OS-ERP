@@ -53,12 +53,12 @@ export type FieldDef = {
 
 export function FilterBar({ children, onReset }: { children: ReactNode; onReset?: () => void }) {
   return (
-    <Card className="mb-3" pad={false}>
-      <div className="p-3 flex items-center gap-2 flex-wrap">
-        <Search size={15} className="text-slate-400" />
+    <Card className="suite-filter-bar mb-4" pad={false}>
+      <div className="suite-filter-controls p-3 flex items-center gap-3 flex-wrap">
+        <Search size={16} className="text-slate-500" aria-hidden="true" />
         {children}
         {onReset && (
-          <button className="btn-ghost btn-sm" onClick={onReset}>
+          <button type="button" className="btn-ghost btn-sm" onClick={onReset}>
             重置
           </button>
         )}
@@ -94,6 +94,7 @@ export function Inp({
       type={type}
       value={value ?? ''}
       placeholder={placeholder}
+      aria-label={placeholder || (type === 'date' ? '日期' : undefined)}
       disabled={disabled}
       min={min}
       max={max}
@@ -122,6 +123,7 @@ export function Sel({
       className="input input-sm disabled:bg-slate-50 disabled:text-slate-400"
       style={{ width: w }}
       value={value ?? ''}
+      aria-label={placeholder}
       disabled={disabled}
       onChange={(e) => onChange(e.target.value)}
     >
@@ -155,6 +157,8 @@ export function DateRange({
   )
 }
 
+let dataPageSequence = 0
+
 /**
  * 通用数据管理页：筛选 + 列表 + 分页 + 新增/编辑/删除
  * 适用于主数据与简单单据
@@ -178,7 +182,8 @@ export default function DataPage({
   preparePayload,
   formNotice,
   noCard = false,
-  emptyScopeText
+  emptyScopeText,
+  searchable = true
 }: {
   title: string
   desc?: string
@@ -202,12 +207,30 @@ export default function DataPage({
   noCard?: boolean
   /** AC11：列表按账号数据范围裁剪后为空（且没有任何过滤 / 关键字、请求未失败）时显示的说明；不传则只显示表格自带的“暂无数据”。 */
   emptyScopeText?: string
+  /** Only expose keyword search where the list API supports it; never filter just the loaded page. */
+  searchable?: boolean
 }) {
   const { list, total, loading, error: listError, page, pageSize, filters: f, setFilters, setPage, reload, summary } = useList(path, initParams)
   const [open, setOpen] = useState(false)
   const [form, setForm] = useState<any>({})
   const [saving, setSaving] = useState(false)
-  const [keyword, setKeyword] = useState('')
+  const initialFilters = Object.fromEntries((filters || []).map((filter) => [filter.key, initParams[filter.key] ?? '']))
+  const [draftFilters, setDraftFilters] = useState<Record<string, any>>(() => initialFilters)
+  const [keyword, setKeyword] = useState(() => searchable ? String(initParams.keyword ?? '') : '')
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
+  const [saveError, setSaveError] = useState('')
+  const [formId] = useState(() => `suite-record-form-${++dataPageSequence}`)
+  const appliedKeyword = searchable ? String(f.keyword ?? initParams.keyword ?? '') : ''
+  const appliedFilters = Object.fromEntries((filters || []).map((filter) => [filter.key, f[filter.key] ?? initParams[filter.key] ?? '']))
+  const hasValue = (value: any) => value !== '' && value !== null && value !== undefined
+  const appliedFilterCount = Object.values(appliedFilters).filter(hasValue).length + (appliedKeyword ? 1 : 0)
+  const hasUnappliedFilters = (searchable && keyword !== appliedKeyword) || JSON.stringify(draftFilters) !== JSON.stringify(appliedFilters)
+
+  useEffect(() => {
+    if (loading || listError) return
+    const lastPage = Math.max(1, Math.ceil(total / pageSize))
+    if (page > lastPage) setPage(lastPage)
+  }, [loading, listError, total, pageSize, page, setPage])
 
   useEffect(() => {
     if (!open) return
@@ -225,7 +248,7 @@ export default function DataPage({
           key: fd.key,
           title: fd.label,
           width: fd.width,
-          align: fd.align,
+          align: fd.align || (fd.type === 'number' ? 'right' as const : undefined),
           render: fd.render
             ? (row: any) => fd.render!(row)
             : (row: any) => {
@@ -241,20 +264,33 @@ export default function DataPage({
 
   const openCreate = () => {
     setForm({})
+    setFieldErrors({})
+    setSaveError('')
     setOpen(true)
   }
   const openEdit = (row: any) => {
     setForm({ ...row })
+    setFieldErrors({})
+    setSaveError('')
     setOpen(true)
   }
 
   const save = async () => {
+    if (saving) return
+    const errors: Record<string, string> = {}
     for (const fd of fields) {
       const locked = fd.readOnly || (fd.readOnlyOnEdit && !!form.id)
-      if (fd.required && !locked && (form[fd.key] === undefined || form[fd.key] === '')) {
-        toast(`请填写「${fd.label}」`, 'error')
-        return
+      const visible = !fd.tableOnly && (!fd.showWhen || fd.showWhen(form))
+      const value = form[fd.key]
+      if (fd.required && !locked && visible && (value === undefined || value === null || (typeof value === 'string' && value.trim() === ''))) {
+        errors[fd.key] = `请填写${fd.label}`
       }
+    }
+    setFieldErrors(errors)
+    setSaveError('')
+    if (Object.keys(errors).length > 0) {
+      window.requestAnimationFrame(() => document.getElementById(`${formId}-${Object.keys(errors)[0]}`)?.focus())
+      return
     }
     setSaving(true)
     try {
@@ -267,10 +303,24 @@ export default function DataPage({
       setOpen(false)
       reload()
     } catch (e: any) {
+      setSaveError(e.message || '保存失败，请检查填写内容后重试')
       toast(e.message || '保存失败', 'error')
     } finally {
       setSaving(false)
     }
+  }
+
+  const updateField = (key: string, value: any) => {
+    setForm((current: any) => ({ ...current, [key]: value }))
+    setFieldErrors((current) => ({ ...current, [key]: '' }))
+    setSaveError('')
+  }
+
+  const applyFilters = () => setFilters({ ...draftFilters, ...(searchable ? { keyword } : {}) })
+  const resetFilters = () => {
+    setDraftFilters(initialFilters)
+    setKeyword(searchable ? String(initParams.keyword ?? '') : '')
+    setFilters({})
   }
 
   const remove = async (row: any) => {
@@ -303,23 +353,23 @@ export default function DataPage({
   }
 
   return (
-    <div>
+    <div className="suite-data-page">
       {!hideHeader && (
-        <div className="flex items-end justify-between mb-3 gap-3 flex-wrap">
+        <div className="suite-page-heading flex items-start justify-between mb-4 gap-4 flex-wrap">
           <div>
-            <h1 className="text-[17px] font-medium text-slate-800">{title}</h1>
-            {desc && <p className="text-[12px] text-slate-400 mt-0.5">{desc}</p>}
+            <h1 className="suite-page-title text-2xl font-semibold text-slate-800">{title}</h1>
+            {desc && <p className="suite-page-description text-[13px] text-slate-500 mt-1 leading-relaxed">{desc}</p>}
           </div>
-          <div className="flex items-center gap-2">
+          <div className="suite-toolbar flex items-center gap-2 flex-wrap">
             {extraToolbar}
-            <button className="btn-ghost btn-sm" onClick={() => reload()}>
+            <button type="button" className="btn-ghost btn-sm" onClick={() => reload()}>
               <RefreshCw size={13} /> 刷新
             </button>
-            <button className="btn-ghost btn-sm" onClick={exportCsv}>
-              <Download size={13} /> 导出
+            <button type="button" className="btn-ghost btn-sm" onClick={exportCsv} disabled={loading || !!listError || list.length === 0} title="导出当前页为 CSV 文件">
+              <Download size={13} /> 导出当前页
             </button>
             {canWrite && (
-              <button className="btn-primary btn-sm" onClick={openCreate}>
+              <button type="button" className="btn-primary btn-sm" onClick={openCreate}>
                 <Plus size={14} /> 新增
               </button>
             )}
@@ -327,35 +377,31 @@ export default function DataPage({
         </div>
       )}
       {hideHeader && (
-        <div className="flex items-center justify-end gap-2 mb-2">
-          <button className="btn-ghost btn-sm" onClick={() => reload()}>
+        <div className="suite-toolbar flex items-center justify-end gap-2 mb-3 flex-wrap">
+          {extraToolbar}
+          <button type="button" className="btn-ghost btn-sm" onClick={() => reload()}>
             <RefreshCw size={13} /> 刷新
           </button>
-          <button className="btn-ghost btn-sm" onClick={exportCsv}>
-            <Download size={13} /> 导出
+          <button type="button" className="btn-ghost btn-sm" onClick={exportCsv} disabled={loading || !!listError || list.length === 0} title="导出当前页为 CSV 文件">
+            <Download size={13} /> 导出当前页
           </button>
           {canWrite && (
-            <button className="btn-primary btn-sm" onClick={openCreate}>
+            <button type="button" className="btn-primary btn-sm" onClick={openCreate}>
               <Plus size={14} /> 新增
             </button>
           )}
         </div>
       )}
 
-      {filters && filters.length > 0 && (
-        <FilterBar
-          onReset={() => {
-            setFilters({})
-            setKeyword('')
-          }}
-        >
-          <Inp value={keyword} onChange={setKeyword} placeholder="关键词搜索" w={200} />
-          {filters.map((ft) =>
+      {(searchable || !!filters?.length) && <form onSubmit={(event) => { event.preventDefault(); applyFilters() }} aria-label={`${title}筛选`}>
+        <FilterBar onReset={resetFilters}>
+          {searchable && <Inp value={keyword} onChange={setKeyword} placeholder="关键词搜索" w={200} />}
+          {(filters || []).map((ft) =>
             ft.type === 'select' ? (
               <Sel
                 key={ft.key}
-                value={f[ft.key]}
-                onChange={(v) => setFilters({ ...f, [ft.key]: v })}
+                value={draftFilters[ft.key]}
+                onChange={(v) => setDraftFilters({ ...draftFilters, [ft.key]: v })}
                 options={ft.options || []}
                 placeholder={ft.label || '全部'}
                 w={ft.w}
@@ -364,31 +410,42 @@ export default function DataPage({
               <Inp
                 key={ft.key}
                 type={ft.type === 'date' ? 'date' : 'text'}
-                value={f[ft.key]}
-                onChange={(v) => setFilters({ ...f, [ft.key]: v })}
+                value={draftFilters[ft.key]}
+                onChange={(v) => setDraftFilters({ ...draftFilters, [ft.key]: v })}
                 placeholder={ft.label}
                 w={ft.w}
               />
             )
           )}
-          <button className="btn-primary btn-sm" onClick={() => setFilters({ ...f, keyword })}>
+          <button type="submit" className="btn-primary btn-sm" aria-busy={loading}>
             查询
           </button>
         </FilterBar>
+      </form>}
+
+      {listError && (
+        <div role="alert" className="suite-list-error mb-4 rounded border border-red-200 bg-red-50 p-3 text-[13px] text-red-700 flex items-center justify-between gap-3 flex-wrap">
+          <div><strong>数据加载失败</strong><p className="mt-1">{listError}</p>{list.length > 0 && <p className="mt-1">当前保留上一次成功加载的结果，请重试获取最新数据。</p>}</div>
+          <button type="button" className="btn-ghost btn-sm" onClick={() => reload()}>重试</button>
+        </div>
       )}
 
       {summaryRender?.(summary)}
 
       {/* AC11：范围内本来就没有数据 ≠ 过滤后没有结果；有过滤 / 关键字 / 请求失败时不显示，避免把别的原因画成“范围为空” */}
-      {emptyScopeText && !loading && !listError && list.length === 0 && !keyword && Object.values(f || {}).every((v) => v === '' || v === null || v === undefined) && (
+      {emptyScopeText && !loading && !listError && list.length === 0 && appliedFilterCount === 0 && (
         <div role="status" data-testid="empty-scope-hint" className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[13px] text-amber-800">
           {emptyScopeText}
         </div>
       )}
       <Card pad={false}>
+        <div className="suite-result-bar flex items-center justify-between gap-3 flex-wrap px-4 py-3 border-b border-slate-200 text-[13px] text-slate-500">
+          <span className="suite-result-summary">{title}列表 <span className="ml-2">{loading ? '正在加载…' : `共 ${total.toLocaleString('zh-CN')} 条`}</span></span>
+          <span role="status" aria-live="polite">{hasUnappliedFilters ? '筛选条件已修改，点击查询应用' : appliedFilterCount > 0 ? `已应用 ${appliedFilterCount} 项筛选` : '显示当前权限范围内的数据'}</span>
+        </div>
         <Table
           columns={
-            canWrite || rowActions || allowDelete
+            canWrite || rowActions
               ? [
                   ...columns,
                   {
@@ -399,13 +456,14 @@ export default function DataPage({
                       <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
                         {rowActions?.(row, reload)}
                         {canWrite && (
-                          <button className="link text-[12px] inline-flex items-center gap-1" onClick={() => openEdit(row)}>
+                          <button type="button" className="link text-[13px] inline-flex items-center gap-1" onClick={() => openEdit(row)}>
                             <Pencil size={12} /> 编辑
                           </button>
                         )}
                         {canWrite && allowDelete && (
                           <button
-                            className="text-[12px] text-red-500 hover:text-red-600 inline-flex items-center gap-1"
+                            type="button"
+                            className="text-[13px] text-red-500 hover:text-red-600 inline-flex items-center gap-1"
                             onClick={() => remove(row)}
                           >
                             <Trash2 size={12} /> 删除
@@ -420,6 +478,7 @@ export default function DataPage({
           data={list}
           loading={loading}
           onRowClick={onRowClick}
+          empty={listError ? '数据尚未加载成功，请点击重试' : appliedFilterCount > 0 ? '没有符合条件的记录，请调整筛选后重新查询' : '暂无数据'}
         />
         <div className="px-3 pb-3">
           <Pagination page={page} pageSize={pageSize} total={total} onChange={setPage} />
@@ -429,29 +488,31 @@ export default function DataPage({
       <Modal
         open={open}
         title={form.id ? `编辑${title}` : `新增${title}`}
-        onClose={() => setOpen(false)}
+        onClose={() => { if (!saving) setOpen(false) }}
         footer={
           <>
-            <button className="btn-ghost" onClick={() => setOpen(false)}>
+            <button type="button" className="btn-ghost" disabled={saving} onClick={() => setOpen(false)}>
               取消
             </button>
-            <button className="btn-primary" disabled={saving} onClick={save}>
+            <button type="submit" form={formId} className="btn-primary" disabled={saving}>
               {saving ? '保存中…' : '保存'}
             </button>
           </>
         }
       >
-        {formNotice?.(form, { isEditing: !!form.id })}
-        <div className="grid grid-cols-2 gap-x-4 gap-y-3">
+        <form id={formId} onSubmit={(event) => { event.preventDefault(); void save() }} noValidate>
+          {formNotice?.(form, { isEditing: !!form.id })}
+          {saveError && <div role="alert" className="mb-4 rounded border border-red-200 bg-red-50 px-3 py-2 text-[13px] text-red-700">{saveError}</div>}
+          <div className="suite-form-grid grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-4">
           {fields
             .filter((fd) => !fd.tableOnly && (!fd.showWhen || fd.showWhen(form)))
             .map((fd) => (
-              <div key={fd.key} className={fd.span === 2 ? 'col-span-2' : ''}>
-                <Field label={fd.label} required={fd.required} hint={fd.hint}>
+              <div key={fd.key} className={`suite-form-field ${fd.span === 2 ? 'sm:col-span-2' : ''}`}>
+                <Field label={fd.label} required={fd.required} hint={fd.hint} error={fieldErrors[fd.key]} errorId={`${formId}-${fd.key}-error`}>
                   {fd.readOnly || (fd.readOnlyOnEdit && !!form.id) ? (
-                    <div className="input bg-slate-50 text-slate-500 flex items-center">{form[fd.key] ?? '—'}</div>
+                    <input id={`${formId}-${fd.key}`} className="input bg-slate-50 text-slate-500" readOnly value={form[fd.key] ?? '—'} />
                   ) : fd.type === 'select' ? (
-                    <select className="input" value={form[fd.key] ?? ''} onChange={(e) => setForm({ ...form, [fd.key]: e.target.value })}>
+                    <select id={`${formId}-${fd.key}`} aria-required={fd.required} aria-invalid={!!fieldErrors[fd.key]} aria-describedby={fieldErrors[fd.key] ? `${formId}-${fd.key}-error` : undefined} className="input" value={form[fd.key] ?? ''} onChange={(e) => updateField(fd.key, e.target.value)}>
                       <option value="">{fd.emptyLabel ?? '请选择'}</option>
                       {(fd.options || []).map((o) => (
                         <option key={String(o.value)} value={o.value}>
@@ -461,31 +522,40 @@ export default function DataPage({
                     </select>
                   ) : fd.type === 'textarea' ? (
                     <textarea
+                      id={`${formId}-${fd.key}`}
+                      aria-required={fd.required}
+                      aria-invalid={!!fieldErrors[fd.key]}
+                      aria-describedby={fieldErrors[fd.key] ? `${formId}-${fd.key}-error` : undefined}
                       className="input h-20 py-2"
                       value={form[fd.key] ?? ''}
                       placeholder={fd.placeholder}
-                      onChange={(e) => setForm({ ...form, [fd.key]: e.target.value })}
+                      onChange={(e) => updateField(fd.key, e.target.value)}
                     />
                   ) : fd.type === 'switch' ? (
-                    <select className="input" value={form[fd.key] ?? 1} onChange={(e) => setForm({ ...form, [fd.key]: Number(e.target.value) })}>
+                    <select id={`${formId}-${fd.key}`} aria-required={fd.required} aria-invalid={!!fieldErrors[fd.key]} aria-describedby={fieldErrors[fd.key] ? `${formId}-${fd.key}-error` : undefined} className="input" value={form[fd.key] ?? 1} onChange={(e) => updateField(fd.key, Number(e.target.value))}>
                       <option value={1}>是</option>
                       <option value={0}>否</option>
                     </select>
                   ) : (
                     <input
+                      id={`${formId}-${fd.key}`}
+                      aria-required={fd.required}
+                      aria-invalid={!!fieldErrors[fd.key]}
+                      aria-describedby={fieldErrors[fd.key] ? `${formId}-${fd.key}-error` : undefined}
                       className="input"
                       type={fd.type === 'number' ? 'number' : fd.type === 'date' ? 'date' : fd.type === 'password' ? 'password' : 'text'}
                       value={form[fd.key] ?? ''}
                       placeholder={fd.placeholder}
                       onChange={(e) =>
-                        setForm({ ...form, [fd.key]: fd.type === 'number' ? (e.target.value === '' ? null : Number(e.target.value)) : e.target.value })
+                        updateField(fd.key, fd.type === 'number' ? (e.target.value === '' ? null : Number(e.target.value)) : e.target.value)
                       }
                     />
                   )}
                 </Field>
               </div>
             ))}
-        </div>
+          </div>
+        </form>
       </Modal>
     </div>
   )

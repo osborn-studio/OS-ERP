@@ -12,6 +12,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { setTimeout as delay } from 'node:timers/promises'
 import { stopAndReport } from './lib/reap.mjs'
+import { runtimeMode } from '../server/runtime.js'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 process.env.GML_DATA_DIR = mkdtempSync('/tmp/gml-access-boundaries-')
@@ -97,7 +98,7 @@ try {
       verify(`${industry} MCP shipment KPI scoped`, kpi.pending_shipment_orders === expectedShip)
       verify(`${industry} MCP purchase KPI scoped`, kpi.purchase_in_transit === expectedPurchase)
     } finally { db.exec('ROLLBACK') }
-    const supplyLogin = await request('/api/auth/login', null, { username: 'scm', password: '123456', industry })
+    const supplyLogin = await request('/api/auth/login', null, { username: 'scm', password: '12345', industry })
     assert.equal(supplyLogin.status, 200)
     const supplyToken = supplyLogin.body.data.token
     const supplier = db.prepare("SELECT id FROM suppliers WHERE status='active' LIMIT 1").get()
@@ -128,7 +129,11 @@ try {
     verify(`${industry} supply role cannot write sales`, (await request('/api/sales/orders', supplyToken, {})).status === 403)
     verify(`${industry} supply role cannot post vouchers`, (await request('/api/accounting/vouchers/generate', supplyToken, {})).status === 403)
     for (const username of ['admin', 'store01', 'dealer01']) {
-      const login = await request('/api/auth/login', null, { username, password: username === 'admin' ? '12345' : '123456', industry })
+      const login = await request('/api/auth/login', null, { username, password: '12345', industry })
+      if (runtimeMode() === 'demo' && industry === 'food' && username === 'dealer01') {
+        verify('food demo rejects legacy dealer login', login.status === 401)
+        continue
+      }
       assert.equal(login.status, 200)
       const token = login.body.data.token
       for (const endpoint of endpoints) {

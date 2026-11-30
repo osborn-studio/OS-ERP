@@ -31,6 +31,13 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 /** 源文档 → 输出页。标题写在这里，页面自报家门时用它。 */
 const DOCS = [
   {
+    src: 'docs/本地交付/08_统一界面与操作指引.md',
+    out: 'public/docs/suite.html',
+    title: '统一界面与操作指引',
+    tag: '统一操作',
+    desc: '查找功能、查询列表、填写表单和窄屏操作的共同方法'
+  },
+  {
     src: 'docs/本地交付/03_演示手册.md',
     out: 'public/docs/demo-flow.html',
     title: '完整演示手册',
@@ -88,7 +95,12 @@ function inline(s) {
   out = out.replace(/`([^`]+)`/g, '<code>$1</code>')
   out = out.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
   out = out.replace(/~~([^~]+)~~/g, '<del>$1</del>')
-  out = out.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (m, t, href) => `<a href="${href}">${t}</a>`)
+  out = out.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (m, t, href) => {
+    const [file, anchor] = href.split('#')
+    const doc = DOCS.find((entry) => path.posix.basename(entry.src) === file)
+    const target = doc ? `${path.posix.basename(doc.out)}${anchor ? `#${anchor}` : ''}` : href
+    return `<a href="${target}">${t}</a>`
+  })
   return out
 }
 
@@ -257,9 +269,9 @@ function page(doc, html, toc) {
 <meta name="description" content="${esc(doc.desc)}" />
 <style>
   :root{
-    --brand:#185fa5; --brand-600:#2b82c9; --tech:#06b6d4;
+    --brand:#235dd3; --brand-600:#143e87; --tech:#235dd3;
     --ink-900:#0f172a; --ink-700:#334155; --ink-500:#64748b; --ink-300:#cbd5e1;
-    --bg:#f6f9fc; --line:#e2e8f0;
+    --bg:#f5f7fb; --line:#e2e8f0;
   }
   *{box-sizing:border-box}
   body{margin:0;background:var(--bg);color:var(--ink-900);
@@ -270,8 +282,7 @@ function page(doc, html, toc) {
     backdrop-filter:saturate(180%) blur(8px);border-bottom:1px solid var(--line)}
   .top-in{max-width:1280px;margin:0 auto;padding:10px 20px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
   .logo{width:30px;height:30px;border-radius:8px;color:#fff;display:flex;align-items:center;justify-content:center;
-    font-weight:600;font-size:14px;background:linear-gradient(135deg,#185fa5 0%,#2b82c9 58%,#06b6d4 100%);
-    box-shadow:0 6px 16px rgba(24,95,165,.28)}
+    font-weight:600;font-size:14px;background:var(--brand)}
   .brand{font-size:14.5px;font-weight:600}
   .brand small{display:block;font-weight:400;font-size:11.5px;color:var(--ink-500)}
   .tag{font-size:11px;padding:1px 7px;border-radius:999px;border:1px solid var(--line);color:var(--brand);
@@ -344,10 +355,11 @@ function page(doc, html, toc) {
     <input class="search" id="q" placeholder="搜索目录…" />
     <a class="back" href="install.html">安装</a>
     <a class="back" href="manual.html">操作</a>
+    <a class="back" href="suite.html">统一操作</a>
     <a class="back" href="demo-flow.html">演示</a>
     <a class="back" href="dev.html">开发与MCP</a>
     <a class="back" href="security.html">安全说明</a>
-    <a class="back" href="http://127.0.0.1:3001/login">返回系统</a>
+    <a class="back" href="/">返回系统</a>
   </div>
 </header>
 <div class="wrap">

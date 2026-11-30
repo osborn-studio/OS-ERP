@@ -90,6 +90,7 @@ export default function Deliveries() {
       canWrite={false}
       allowDelete={false}
       excelName="发货单"
+      searchable={false}
       rowActions={(row, reload) =>
         row.status === 'shipped' ? (
           <button className="link text-[12px]" onClick={() => receive(row, reload)}>
@@ -97,10 +98,6 @@ export default function Deliveries() {
           </button>
         ) : null
       }
-      filters={[
-        { key: 'channel', type: 'select', label: '全部渠道', options: salesChannels },
-        { key: 'warehouse_id', type: 'select', label: '全部仓库', options: o.warehouses }
-      ]}
     />
   )
 }

@@ -82,7 +82,7 @@ export async function uiLogin(page, base, username, password) {
   await page.goto(new URL('/login', base).href)
   await page.getByPlaceholder('请输入账号').fill(username)
   await page.getByPlaceholder('请输入密码').fill(password)
-  await page.getByRole('button', { name: '登 录', exact: true }).click()
+  await page.getByRole('button', { name: '登录', exact: true }).click()
   await page.waitForFunction(() => !!localStorage.getItem('gml_token'))
 }
 

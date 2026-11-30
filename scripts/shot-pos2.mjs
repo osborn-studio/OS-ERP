@@ -50,7 +50,7 @@ async function login(username, password) {
   return { token: j.data.token, user: j.data.user }
 }
 
-const STORE = await login('store01', '123456')
+const STORE = await login('store01', '12345')
 const ADMIN = await login('admin', '12345')
 console.log(`登录成功：门店 ${STORE.user?.name}（store_id=${STORE.user?.store_id}）｜总部 ${ADMIN.user?.name}`)
 
@@ -435,7 +435,7 @@ await clickByText('门店退货')
 await sleep(1200)
 // 先加一件商品：退货原因 / 原路退回 / 确认退货 这三个控件只在购物车非空时出现，
 // 空车截图只能看到一个商品网格，看不出这是"退货"页。
-const addR = await clickByText('焕活新春臻选礼盒')
+const addR = await clickByText('双衡屏障修护礼盒')
 console.log('  取一件商品：', addR)
 await sleep(900)
 // 断言购物车真的出来了 —— 商品块点不动时截图会静默退化成"又一个商品网格页"，

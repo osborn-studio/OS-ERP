@@ -16,7 +16,7 @@
 import bcrypt from 'bcryptjs'
 import { pathToFileURL } from 'node:url'
 import { resolve } from 'node:path'
-import { requireDemoRuntime } from '../runtime.js'
+import { requireDemoRuntime, runtimeMode } from '../runtime.js'
 import { getDb, initSchema, getCurrentIndustry, INDUSTRIES, runWithIndustry, dbPathFor } from './index.js'
 import { buildDataset } from './datasets.js'
 // 批次号不走 nextBatchNo：它的随机段是 Math.random，批次号会进拣选排序，
@@ -295,6 +295,8 @@ export const TABLES = [
   // 顺序：先子后父（handlings → inspections → request_items → requests）；
   // 处理单若产生过采购退货（PRT），由下面的 purchase_returns 一并清理，不重复登记。
   'qc_defect_handlings', 'qc_inspections', 'qc_request_items', 'qc_requests',
+  // 对账快照引用供应商和仓库，并记录上一代的收退货来源。
+  'purchase_reconciliations',
   'purchase_return_items', 'purchase_returns', 'purchase_receipt_items', 'purchase_receipts',
   'purchase_order_items', 'purchase_orders', 'product_skus', 'products', 'categories', 'brands',
   'warehouses', 'stores', 'suppliers', 'dealers',
@@ -500,20 +502,19 @@ export function seedAll({ silent = true } = {}) {
   const insUser = db.prepare(
     'INSERT INTO users (username,password_hash,name,role,dept,phone,dealer_id,store_id) VALUES (?,?,?,?,?,?,?,?)'
   )
-  const pwd = (p) => bcrypt.hashSync(p, 10)
-  insUser.run('admin', pwd('12345'), '系统管理员', 'admin', '信息中心', '13800000001', null, null)
-  insUser.run('purchase', pwd('123456'), '刘采购', 'purchase', '采购部', '13800000002', null, null)
-  insUser.run('sales', pwd('123456'), '秦销售', 'sales', '销售部', '13800000003', null, null)
-  insUser.run('warehouse', pwd('123456'), '沈仓管', 'warehouse', '仓储部', '13800000004', null, null)
-  insUser.run('finance', pwd('123456'), '钱财务', 'finance', '财务部', '13800000005', null, null)
-  insUser.run('viewer', pwd('123456'), '访客演示', 'viewer', '访客', '13800000006', null, null)
+  const demoPasswordHash = () => bcrypt.hashSync('12345', 10)
+  insUser.run('admin', demoPasswordHash(), '系统管理员', 'admin', '信息中心', '13800000001', null, null)
+  insUser.run('purchase', demoPasswordHash(), '刘采购', 'purchase', '采购部', '13800000002', null, null)
+  insUser.run('sales', demoPasswordHash(), '秦销售', 'sales', '销售部', '13800000003', null, null)
+  insUser.run('warehouse', demoPasswordHash(), '沈仓管', 'warehouse', '仓储部', '13800000004', null, null)
+  insUser.run('finance', demoPasswordHash(), '钱财务', 'finance', '财务部', '13800000005', null, null)
+  insUser.run('viewer', demoPasswordHash(), '访客演示', 'viewer', '访客', '13800000006', null, null)
   // 供应链主管（`scm`，角色由迁移 049 建立）：客户 2026-10-17 指定的演示角色之一。
   // 为什么不能复用 `purchase` 或 `boss`：前者只管采购、后者是"全公司只读 + 关键审批"，
   // 而"供应链主管"是**一个人管采购 + 库存 + 生产 + 质检**。角色语义不同，混用会让菜单与权限两头对不上。
-  insUser.run('scm', pwd('123456'), '周供应链', 'scm', '供应链中心', '13800000007', null, null)
-  // 老板/总经理：演示里用来讲"只看不改 + 关键审批"。登录页有对应角色卡，
-  // **卡片点得开就必须有账号** —— 否则演示现场点一下报"用户不存在"，比不给卡片更糟。
-  insUser.run('boss', pwd('123456'), '总经理', 'boss', '总经办', '13800000008', null, null)
+  insUser.run('scm', demoPasswordHash(), '周供应链', 'scm', '供应链中心', '13800000007', null, null)
+  // 老板/总经理：经营查询和授权审批使用独立账号。
+  insUser.run('boss', demoPasswordHash(), '总经理', 'boss', '总经办', '13800000008', null, null)
   log('用户 8 个')
 
   // ---------- 品牌 / 品类 ----------
@@ -650,7 +651,7 @@ export function seedAll({ silent = true } = {}) {
   for (let si = 0; si < STORES.length; si++) {
     const no = String(si + 1).padStart(2, '0')
     insUser.run(
-      `store${no}`, pwd('123456'), STORES[si][6], 'store', '门店',
+      `store${no}`, demoPasswordHash(), STORES[si][6], 'store', '门店',
       '13800138' + String(10 + si).padStart(2, '0'), null, storeIds[si]
     )
   }
@@ -730,8 +731,7 @@ export function seedAll({ silent = true } = {}) {
   log('货位 %d 个', WAREHOUSES.length * 8)
 
   // ---------- 经销商/门店演示账号 ----------
-  insUser.run('dealer01', pwd('123456'), DEALER_SEEDS[0][0].slice(0, 6) + '账号', 'dealer', '经销商', '13900000001', dealerIds[0], null)
-  log('绑定演示账号 dealer01 / store01~store05')
+  insUser.run('dealer01', demoPasswordHash(), DEALER_SEEDS[0][0].slice(0, 6) + '账号', 'dealer', '经销商', '13900000001', dealerIds[0], null)
 
   // ================= 库存与单据 =================
   // 隔离仓（不合格品仓 / 待检品仓）**不参与演示铺货**：它们是空的隔离区，
@@ -746,6 +746,10 @@ export function seedAll({ silent = true } = {}) {
   const mainWh = whIdByCode['WH01']
   const ecomWh = whIdByCode['WH03']
   const regWh = whIdByCode['WH02']
+  const foodDemo = industry === 'food' && runtimeMode() === 'demo'
+  const receivingWarehouses = foodDemo
+    ? [mainWh, mainWh, regWh, whIdByCode.WH90, storeWhIds[0], storeWhIds[1]]
+    : [mainWh, mainWh, regWh, ecomWh]
 
   const tx = db.transaction(() => {
     // ---------- 1. 期初库存 ----------
@@ -792,7 +796,7 @@ export function seedAll({ silent = true } = {}) {
     for (let d = 175; d >= 3; d -= RI(3, 6)) {
       const orderDate = dayAgo(d)
       const supplierId = R(supplierIds)
-      const whId = R([mainWh, mainWh, regWh, ecomWh])
+      const whId = R(receivingWarehouses)
       const lines = PICK(skuList, RI(2, 5))
       const docNo = nextDocNo(db, 'PO', 'purchase_orders', 'doc_no', ymd(orderDate))
       let totalQty = 0
@@ -1859,7 +1863,8 @@ export function seedAll({ silent = true } = {}) {
       'INSERT INTO outsourcing_receipt_items (receipt_id,sku_id,batch_no,produce_date,expire_date,qty,price,amount) VALUES (?,?,?,?,?,?,?,?)'
     )
     const osProducts = saleSkus.filter((s) => OUTSOURCE_SPUS.some((c) => s.code.startsWith(c)))
-    const oemSuppliers = supplierIds.slice(0, 3)
+    const manufacturers = supplierIds.filter((_, i) => SUPPLIERS[i][2] === 'OEM')
+    const oemSuppliers = manufacturers.length ? manufacturers : supplierIds.slice(0, 3)
     const OST = ['draft', 'submitted', 'approved', 'issued', 'received', 'received']
     let n = 0
     let issueSeq = 0
@@ -1894,7 +1899,8 @@ export function seedAll({ silent = true } = {}) {
 
       // 已发料 / 已收货：真实出库与入库
       if (['issued', 'received'].includes(status)) {
-        const issueDate = ymd(dayAgo(RI(1, 20)))
+        const sampledIssueDate = ymd(dayAgo(RI(1, 20)))
+        const issueDate = sampledIssueDate < d ? d : sampledIssueDate
         const issueNo = `WWF${issueDate.replace(/-/g, '')}${String(++issueSeq).padStart(4, '0')}`
         const iInfo = insIssue.run(issueNo, oid, supplierId, mainWh, issueDate, 0, 0, '沈仓管', `委外发料 ${docNo}`)
         const issueId = iInfo.lastInsertRowid
@@ -1920,7 +1926,8 @@ export function seedAll({ silent = true } = {}) {
         db.prepare('UPDATE outsourcing_materials SET total_qty=?, total_amount=? WHERE id=?').run(itq, Number(ita.toFixed(2)), issueId)
 
         if (status === 'received') {
-          const recvDate = ymd(dayAgo(RI(0, 10)))
+          const sampledReceiptDate = ymd(dayAgo(RI(0, 10)))
+          const recvDate = sampledReceiptDate < issueDate ? issueDate : sampledReceiptDate
           const recvNo = `WWS${recvDate.replace(/-/g, '')}${String(++recvSeq).padStart(4, '0')}`
           const materialShare = qty > 0 ? matAmt / qty : 0
           const unitCost = Number((materialShare + feeUnit).toFixed(2))
@@ -1960,6 +1967,7 @@ export function seedAll({ silent = true } = {}) {
     // 状态只到「生产中」：`completed` 必须由完工入库（lib/mfg.js）产生。
     // 多给几张 in_progress，是为了让模块 10B 的制造页有活可干（领料 / 完工各留样本）。
     const MO_STATUSES = ['draft', 'submitted', 'approved', 'in_progress', 'in_progress', 'in_progress']
+    const productionWarehouse = foodDemo ? whIdByCode.WH90 : mainWh
     let n = 0
     for (let i = 0; i < 6 && selfSkus.length; i++) {
       const sk = selfSkus[i % selfSkus.length]
@@ -1969,7 +1977,7 @@ export function seedAll({ silent = true } = {}) {
       const status = MO_STATUSES[i % MO_STATUSES.length]
       const docNo = nextDocNo(db, 'MO', 'production_orders', 'doc_no', d)
       const info = insMO.run(
-        docNo, sk.id, mainWh, d, ymd(addMonths(new Date(d), 1)), status, qty,
+        docNo, sk.id, productionWarehouse, d, ymd(addMonths(new Date(d), 1)), status, qty,
         R(['旺季备货', '新品首批生产', '常规补产'])
       )
       // **只记成品行，材料行不再手工写。** 「用什么料」的权威来源是 BOM + 领料单；

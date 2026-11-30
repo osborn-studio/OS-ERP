@@ -31,7 +31,7 @@
 // 正式服务启动时它也是先于灌数被加载的（server/index.js 顶部），所以这里保持一致 ——
 // 否则「命令行重建」与「服务启动重建」会得到两套不同的流转结果。
 
-import { initSchema, getDb, isSeeded, INDUSTRIES, runWithIndustry, dbPathFor } from './index.js'
+import { initSchema, getDb, isSeeded, INDUSTRIES, runWithIndustry, dbPathFor, assertDistinctDatabaseFiles } from './index.js'
 import { seedAll } from './seed.js'
 import { seedOrgs } from './org-seed.js'
 import { seedPricing } from './pricing-seed.js'
@@ -76,6 +76,7 @@ import { seedReport } from './report-seed.js'
 // 前面任何一步提前消耗掉这些候选，都会让中间态样本变少甚至为零。
 // 它自己经 `lib/*` 写账，所以派生字段（invoice_status / ar.allocated_amount / received_qty）都是服务层算的。
 import { seedPartialFlows } from './demo-seed.js'
+import { seedReconciliations } from './reconciliation-seed.js'
 import { syncMetricDefs } from '../lib/metrics.js'
 // 配置初始化（批次 R）：把库里的 settings 对齐到 `lib/settings.js` 的登记表 ——
 // 补齐缺失的键，并给"有值但无历史"的键补一条 `baseline`。
@@ -144,8 +145,10 @@ export function bootIndustry(code, { force = false, log } = {}) {
       seedOrgs(getDb(), { industry: code })
       // 价格组：四维自由组合的价格本，幂等 upsert
       seedPricing(getDb(), { industry: code, silent: true })
-      // 订货中心：客户准入与订货单。依赖 stores/dealers 与价格组，必须放在两者之后
-      seedOrderCenter(getDb(), { industry: code, silent: true })
+      // 订货中心种子会清空订货单和对账单。首次初始化或明确重建时才执行。
+      if (needSeed || !getDb().prepare('SELECT 1 FROM oc_customers LIMIT 1').get()) {
+        seedOrderCenter(getDb(), { industry: code, silent: true })
+      }
       // 采购域：请购 / 发票 / 结算 / 付款 / 供货目录 / 质检样本。依赖采购订单与收货单
       seedProcurement(getDb(), { industry: code, silent: true })
       // 销售报价与信用控制：报价单 + 信用账户与台账。依赖经销商档案与已存在的销售订单
@@ -202,6 +205,7 @@ export function bootIndustry(code, { force = false, log } = {}) {
       // 任何更早的位置都会被前面的 seed 先消耗掉候选；而且它不参与其它 seed 的取数，
       // 放最后不会改变已有演示数据的形态（重建依然逐表可比）。
       seedPartialFlows(getDb(), { silent: true })
+      if (needSeed) seedReconciliations(getDb(), code)
       // 凭证再生成一次：`seedFinance` 按来源幂等（同一来源重复生成返回同一张），
       // 所以这一步只会给**刚造出来的**发货单 / 收款单补凭证，不会重复记账。
       // 不补的话，财务页里的凭证会比业务单据少一截 —— 那正是"业财一体"最不该出现的画面。
@@ -240,6 +244,7 @@ export function bootIndustry(code, { force = false, log } = {}) {
 
 /** 依次初始化全部行业库（供服务启动与命令行重建共用） */
 export function bootAll({ force = false, log } = {}) {
+  assertDistinctDatabaseFiles()
   return Object.keys(INDUSTRIES).map((code) => bootIndustry(code, { force, log }))
 }
 

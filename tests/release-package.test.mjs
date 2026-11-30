@@ -91,7 +91,7 @@ test('minimal package carries baseCommit and notices, and passes production acce
   assert.doesNotMatch(readFileSync(path.join(pkg, 'README.md'), 'utf8'), /12345/)
   // Y9：版本、变更记录与 SBOM 随包交付并被清单覆盖
   assert.equal(manifest.version, JSON.parse(readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version)
-  assert.match(manifest.version, /^0\.2\.0-alpha\.1$/)
+  assert.match(manifest.version, /^0\.3\.0-alpha\.1$/)
   for (const f of ['CHANGELOG.md', 'release/sbom.cdx.json']) {
     assert.ok(manifest.files[f], `${f} listed in MANIFEST`)
     assert.ok(existsSync(path.join(pkg, f)), `${f} present`)

@@ -17,7 +17,7 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { useEffect, useState } from 'react'
 import api from './api/client'
-import { ToastHost } from './components/ui'
+import { ToastHost, useFetch } from './components/ui'
 import CapabilityGate from './components/CapabilityGate'
 import SessionBoundary from './components/SessionBoundary'
 // 行业能力（经销商只有美妆/服装有）：菜单藏起来只挡得住点击，挡不住直接贴地址
@@ -26,6 +26,8 @@ import { useAuth } from './store/auth'
 import Layout from './components/Layout'
 import Login from './pages/Login'
 import Dashboard from './pages/Dashboard'
+import RoleWorkspace from './components/RoleWorkspace'
+import type { WorkspaceAccount } from './constants/role-workspaces'
 import AiConsole from './pages/AiConsole'
 import Products from './pages/master/Products'
 import Brands from './pages/master/Brands'
@@ -45,6 +47,7 @@ import PromoCenter from './pages/marketing/PromoCenter'
 import PurchaseWorkbench from './pages/purchase/Workbench'
 import Requisitions from './pages/purchase/Requisitions'
 import Invoices from './pages/purchase/Invoices'
+import PurchaseReconciliations from './pages/purchase/Reconciliations'
 import Settlements from './pages/purchase/Settlements'
 import Payments from './pages/purchase/Payments'
 import Payables from './pages/purchase/Payables'
@@ -127,25 +130,16 @@ function RequireAuth({ children }: { children: JSX.Element }) {
 }
 
 function HomePage() {
-  const { token } = useAuth()
-  const [destination, setDestination] = useState<string | null>(null)
-  useEffect(() => {
-    let live = true
-    setDestination(null)
-    api.get('/auth/me').then((r: any) => {
-      if (!live) return
-      const me = r.data
-      const home: Record<string, string> = {
-        store: '/pos', dealer: '/order-center', purchase: '/purchase/workbench',
-        warehouse: '/inventory/stocks', sales: '/sales/orders'
-      }
-      setDestination(me.role === 'store' || me.role === 'dealer' || me.orgScope?.scope !== 'all'
-        ? home[me.role] || '/order-center' : '/')
-    }).catch(() => { if (live) setDestination('/login') })
-    return () => { live = false }
-  }, [token])
-  if (destination === null) return null
-  return destination === '/' ? <Dashboard /> : <Navigate to={destination} replace />
+  const { industry } = useAuth()
+  const { data: account, error, reload } = useFetch<WorkspaceAccount>('/auth/me')
+  if (error) return <p role="alert" className="text-sm text-ink-700">工作台加载失败。 <button className="link" onClick={reload}>重试</button></p>
+  if (!account) return null
+  if (!account.primary_role_inactive && account.role === 'store' && account.store_id) return <Navigate to="/pos" replace />
+  if (!account.primary_role_inactive && account.role === 'dealer' && account.orgScope?.dealerId && hasDealer(industry)) return <Navigate to="/order-center" replace />
+  if (!account.primary_role_inactive && (account.role === 'admin' || account.role === 'boss') && account.orgScope?.scope === 'all') {
+    return <Dashboard account={account} />
+  }
+  return <RoleWorkspace account={account} industry={industry} />
 }
 
 function GlobalPage({ children, permissions, requireGlobalScope = true }: { children: JSX.Element; permissions: string[]; requireGlobalScope?: boolean }) {
@@ -180,7 +174,8 @@ function DealerOnly({ children }: { children: any }) {
 export default function App() {
   return (
     <Routes>
-      <Route path="/login" element={<Login />} />
+      <Route path="/login" element={<Login key="erp" />} />
+      <Route path="/dealer-login" element={<Login key="dealer" dealerEntry />} />
       {/* 门店 POS 收银（独立触屏界面，店员登录） */}
       <Route path="/pos" element={<SessionBoundary><PosApp /><ToastHost /></SessionBoundary>} />
       {/* H5 线上商城（手机端，免登录浏览，下单手机号标识） */}
@@ -207,6 +202,7 @@ export default function App() {
         <Route path="/purchase/orders/:id" element={<PurchaseOrderDetail />} />
         <Route path="/purchase/receipts" element={<PurchaseReceipts />} />
         <Route path="/purchase/invoices" element={<Invoices />} />
+        <Route path="/purchase/reconciliations" element={<PurchaseReconciliations />} />
         <Route path="/purchase/settlements" element={<Settlements />} />
         <Route path="/purchase/payments" element={<Payments />} />
         <Route path="/purchase/payables" element={<Payables />} />

@@ -10,6 +10,8 @@ import net from 'node:net'
 import { fileURLToPath } from 'node:url'
 import { setTimeout as delay } from 'node:timers/promises'
 import Database from 'better-sqlite3'
+import jwt from 'jsonwebtoken'
+import { BACK_AUD } from '../server/middleware/auth.js'
 import { VERSION, buildSha, versionInfo } from '../server/version.js'
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url))
@@ -89,6 +91,141 @@ test('/api, /api/meta/health, the AI manifest and MCP serverInfo report one vers
   const serverInfo = (await mcp.json()).result.serverInfo
   assert.equal(serverInfo.version, PACKAGE_VERSION)
   assert.equal(serverInfo.build_sha, BUILD_SHA)
+})
+
+test('company account sets preserve legacy codes, bind sessions and audit login only in the selected database', { timeout: 180000 }, async t => {
+  const { request, dir } = await server(t, { GML_SESSION_TRANSPORT: 'cookie' })
+  const expected = { cosmetic: '丽人化妆品有限公司', food: '天意集团' }
+  const industries = await request('/api/auth/industries')
+  assert.equal(industries.status, 200)
+  const options = (await industries.json()).data
+  for (const option of options) assert.equal(typeof option.visible, 'boolean', 'legacy visibility remains explicit')
+  assert.deepEqual(options.filter(option => option.visible !== false).map(option => [option.code, option.accountSetName]).sort(), Object.entries(expected).sort())
+  assert.deepEqual(options.filter(option => option.visible && option.dealerPortal).map(option => option.code), ['cosmetic'])
+  assert.equal(options.find(option => option.code === 'apparel')?.visible, false, 'hidden apparel remains compatible')
+
+  const databases = Object.fromEntries(Object.keys(expected).map(code => [code,
+    new Database(path.join(dir, `gml_${code}.db`), { readonly: true, fileMustExist: true })
+  ]))
+  t.after(() => Object.values(databases).forEach(db => db.close()))
+  for (const [code, db] of Object.entries(databases)) {
+    assert.equal(db.prepare("SELECT name FROM orgs WHERE code = 'ORG_HQ' AND parent_id IS NULL").get()?.name, expected[code])
+  }
+  const loginCounts = () => Object.fromEntries(Object.entries(databases).map(([code, db]) => [code,
+    db.prepare("SELECT COUNT(*) AS count FROM audit_logs WHERE action='LOGIN' AND module='auth'").get().count
+  ]))
+  const assertIdentity = (data, code) => {
+    assert.equal(data.username, 'admin')
+    assert.equal(data.industry, code)
+    assert.equal(data.accountSetName, expected[code])
+  }
+  const login = async (code, previousCode, cookie) => {
+    const response = await request('/api/auth/login', 'POST', { username: 'admin', password: '12345', industry: code }, {
+      'x-industry': previousCode, ...(cookie ? { cookie } : {})
+    })
+    assert.equal(response.status, 200, `login to ${code} must ignore the previous account set`)
+    const result = (await response.json()).data
+    assert.equal(result.transport, 'cookie')
+    assert.equal(result.token, undefined, 'cookie login must not expose its JWT in JSON')
+    assertIdentity(result.user, code)
+    const sessionCookie = response.headers.getSetCookie().find(value => value.startsWith('gml_session='))?.split(';', 1)[0]
+    assert.ok(sessionCookie, 'successful cookie login must issue a session cookie')
+    return sessionCookie
+  }
+  const me = async (code, headers) => {
+    const response = await request('/api/auth/me', 'GET', undefined, headers)
+    assert.equal(response.status, 200)
+    assertIdentity((await response.json()).data, code)
+  }
+
+  const before = loginCounts()
+  const cosmeticCookie = await login('cosmetic', 'food')
+  assert.deepEqual(loginCounts(), { cosmetic: before.cosmetic + 1, food: before.food })
+  await me('cosmetic', { cookie: cosmeticCookie, 'x-industry': 'food' })
+
+  // Both the old header and an actual old HttpOnly session accompany the second login.
+  // Reading audit counts through read-only connections catches accidental use of the old request context.
+  const foodCookie = await login('food', 'cosmetic', cosmeticCookie)
+  assert.deepEqual(loginCounts(), { cosmetic: before.cosmetic + 1, food: before.food + 1 })
+  await me('food', { cookie: foodCookie, 'x-industry': 'cosmetic' })
+
+  // Bearer transport remains accepted and its signed account set wins over a different cookie/header.
+  const cosmeticToken = decodeURIComponent(cosmeticCookie.slice('gml_session='.length))
+  await me('cosmetic', { authorization: `Bearer ${cosmeticToken}`, cookie: foodCookie, 'x-industry': 'food' })
+
+  const beforeDealer = loginCounts()
+  const rejected = await request('/api/auth/login', 'POST', {
+    username: 'admin', password: '12345', industry: 'cosmetic', portal: 'dealer'
+  }, { cookie: foodCookie })
+  assert.equal(rejected.status, 401)
+  assert.deepEqual(rejected.headers.getSetCookie(), [], 'rejected dealer login cannot replace the current session')
+  assert.deepEqual(loginCounts(), beforeDealer)
+  await me('food', { cookie: foodCookie })
+
+  const dealerLogin = await request('/api/auth/login', 'POST', {
+    username: 'dealer01', password: '12345', industry: 'cosmetic', portal: 'dealer'
+  }, { cookie: foodCookie })
+  assert.equal(dealerLogin.status, 200)
+  const dealer = (await dealerLogin.json()).data.user
+  assert.equal(dealer.role, 'dealer')
+  assert.equal(dealer.industry, 'cosmetic')
+  assert.deepEqual(loginCounts(), { cosmetic: beforeDealer.cosmetic + 1, food: beforeDealer.food })
+  const dealerCookie = dealerLogin.headers.getSetCookie().find(value => value.startsWith('gml_session='))?.split(';', 1)[0]
+  assert.ok(dealerCookie)
+  const dealerCustomers = await request('/api/order-center/customers', 'GET', undefined, { cookie: dealerCookie })
+  assert.equal(dealerCustomers.status, 200)
+  assert.deepEqual((await dealerCustomers.json()).data.list.map(customer => [customer.source_type, customer.source_id]), [['dealer', dealer.dealer_id]])
+  const headquarters = await request('/api/dealers/overview', 'GET', undefined, { cookie: dealerCookie })
+  assert.equal(headquarters.status, 403)
+})
+
+test('both demo account sets use the common initial password, with dealer access only in cosmetic', { timeout: 180000 }, async t => {
+  const secret = randomBytes(32).toString('hex')
+  const { request, dir } = await server(t, { GML_RUNTIME_MODE: 'demo', GML_JWT_SECRET: secret })
+
+  for (const code of ['cosmetic', 'food']) {
+    const db = new Database(path.join(dir, `gml_${code}.db`), { readonly: true, fileMustExist: true })
+    try {
+      const accounts = db.prepare("SELECT id,username,role,auth_version FROM users WHERE status='active' ORDER BY id").all()
+      assert.ok(accounts.some(user => user.role === 'store'), `${code} seeded store accounts`)
+      assert.ok(accounts.some(user => user.role === 'dealer'), `${code} retains dealer history`)
+
+      for (const user of accounts) {
+        const response = await request('/api/auth/login', 'POST', { username: user.username, password: '12345', industry: code })
+        if (code === 'food' && user.role === 'dealer') {
+          assert.equal(response.status, 401, 'ordinary login rejects legacy food dealer')
+          const portal = await request('/api/auth/login', 'POST', { username: user.username, password: '12345', industry: code, portal: 'dealer' })
+          assert.equal(portal.status, 401, 'dedicated login rejects legacy food dealer')
+          const priorSession = jwt.sign({ uid: user.id, auth_version: user.auth_version, industry: code }, secret, { audience: BACK_AUD, expiresIn: '1m' })
+          const me = await request('/api/auth/me', 'GET', undefined, { authorization: `Bearer ${priorSession}` })
+          assert.equal(me.status, 401, 'any existing dealer session is revoked immediately')
+          assert.equal((await me.json()).error, 'SESSION_REVOKED')
+          continue
+        }
+        assert.equal(response.status, 200, `${code}/${user.username} authenticates with the common password`)
+        const { data } = await response.json()
+        assert.equal(data.user.role, user.role)
+        assert.equal(data.user.industry, code)
+        if (user.role === 'store') {
+          const headers = { authorization: `Bearer ${data.token}` }
+          const [context, stocks] = await Promise.all([
+            request('/api/pos/context', 'GET', undefined, headers),
+            request('/api/pos/stocks', 'GET', undefined, headers)
+          ])
+          assert.equal(context.status, 200)
+          const { store, warehouse } = (await context.json()).data
+          assert.equal(store.id, data.user.store_id, `${code}/${user.username} keeps its store binding`)
+          assert.equal(warehouse?.store_id, store.id, `${code}/${user.username} sees its own store warehouse`)
+          assert.equal(stocks.status, 200)
+          const stocked = (await stocks.json()).data
+          assert.ok(stocked.some(row => row.qty_available > 0), `${code}/${user.username} has sellable stock`)
+        }
+      }
+
+      const oldPassword = await request('/api/auth/login', 'POST', { username: 'purchase', password: '123456', industry: code })
+      assert.equal(oldPassword.status, 401)
+    } finally { db.close() }
+  }
 })
 
 test('mall order cancel returns the persisted status', { timeout: 180000 }, async t => {

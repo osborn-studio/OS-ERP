@@ -64,8 +64,8 @@ async function server(t) {
   }
   const db = new Database(path.join(dir, 'gml_cosmetic.db'))
   t.after(() => db.close())
-  const login = async (username, password) => {
-    const r = await api('/api/auth/login', { body: { username, password, industry: 'cosmetic' } })
+  const login = async (username, password, industry = 'cosmetic') => {
+    const r = await api('/api/auth/login', { body: { username, password, industry } })
     assert.equal(r.status, 200, JSON.stringify(r.body))
     return r.body.data.token
   }
@@ -205,4 +205,101 @@ test('purchase chain detail and auxiliary reads share the read gate and per-docu
     assert.deepEqual(plan, { open_total: 0, list: [], plan: [] })
     assert.deepEqual(okData(await api(`/api/purchase/invoices-available-lines?supplier_id=${supplier}`, { token: none.token })).list, [])
   })
+})
+
+test('purchase reconciliation verifies document differences and daily net amounts in separate account sets', { timeout: 180000 }, async (t) => {
+  const f = await server(t)
+  const route = '/api/purchase/reconciliations'
+  const query = (input) => `${route}/preview?${new URLSearchParams(input)}`
+  const seats = (db) => db.prepare('SELECT id,org_id FROM warehouses WHERE org_id IS NOT NULL GROUP BY org_id ORDER BY id').all()
+  const vendor = (db) => db.prepare('SELECT id FROM suppliers ORDER BY id LIMIT 1').get().id
+  const scope = (db, start, end, index = 0) => ({
+    warehouse_id: seats(db)[index].id, supplier_id: vendor(db), period_start: start, period_end: end
+  })
+  const receipt = (db, selection, no, date, qty, amount, status, orderId = null) => db.prepare(`
+    INSERT INTO purchase_receipts (doc_no,supplier_id,warehouse_id,receipt_date,total_qty,total_amount,status,order_id)
+    VALUES (?,?,?,?,?,?,?,?)`).run(no, selection.supplier_id, selection.warehouse_id, date, qty, amount, status, orderId)
+  const returned = (db, selection, no, date, qty, amount, status) => db.prepare(`
+    INSERT INTO purchase_returns (doc_no,supplier_id,warehouse_id,return_date,total_qty,total_amount,status)
+    VALUES (?,?,?,?,?,?,?)`).run(no, selection.supplier_id, selection.warehouse_id, date, qty, amount, status)
+  const rejected = (response, cause) => {
+    assert.equal(response.status, 409, JSON.stringify(response.body))
+    assert.equal(response.body.error, cause)
+  }
+  const statement = (source_type, doc_no, qty, amount) => ({ source_type, doc_no, qty, amount })
+
+  const cosmetic = scope(f.db, '2098-01-01', '2098-01-02')
+  const outside = scope(f.db, '2098-01-01', '2098-01-02', 1)
+  const order = f.db.prepare(`INSERT INTO purchase_orders (doc_no,supplier_id,warehouse_id,target_warehouse_id,order_date,status,fulfill_type)
+    VALUES ('PRC-TEST-PO',?,?,?,'2098-01-01','received','direct')`)
+    .run(cosmetic.supplier_id, outside.warehouse_id, cosmetic.warehouse_id)
+  receipt(f.db, cosmetic, 'PRC-TEST-GR', '2098-01-02 20:00:00', 10, 100, 'received', Number(order.lastInsertRowid))
+  receipt(f.db, outside, 'PRC-TEST-WH-B', '2098-01-02', 99, 999, 'received')
+  receipt(f.db, cosmetic, 'PRC-TEST-DRAFT', '2098-01-02', 99, 999, 'draft')
+  returned(f.db, cosmetic, 'PRC-TEST-RET', '2098-01-02', 2, 20, 'confirmed')
+  returned(f.db, cosmetic, 'PRC-TEST-VOID', '2098-01-02', 99, 999, 'cancelled')
+  const a = await f.account('recon_fin_a', 'finance', { data_scope: 'org', org_id: seats(f.db)[0].org_id })
+  const b = await f.account('recon_fin_b', 'finance', { data_scope: 'org', org_id: seats(f.db)[1].org_id })
+  const viewer = await f.account('recon_viewer', 'viewer', { data_scope: 'org', org_id: seats(f.db)[0].org_id })
+  const dealer = await f.login('dealer01', '12345')
+  const options = okData(await f.api(`${route}/options`, { token: a.token }))
+  assert.deepEqual(options.warehouses.map((row) => row.id).sort(), f.db.prepare('SELECT id FROM warehouses WHERE org_id=?').all(seats(f.db)[0].org_id).map((row) => row.id).sort())
+  assert.equal(options.can_edit, true)
+  assert.equal(options.can_confirm, true)
+  assert.equal(okData(await f.api(`${route}/options`, { token: viewer.token })).can_edit, false)
+  forbidden(await f.api(`${route}/options`, { token: dealer }))
+  forbidden(await f.api(route, { token: viewer.token, body: cosmetic }))
+  notFound(await f.api(query(outside), { token: a.token }), 'outside preview')
+
+  const preview = okData(await f.api(query(cosmetic), { token: a.token }))
+  assert.deepEqual(preview.lines.map((row) => row.doc_no).sort(), ['PRC-TEST-GR', 'PRC-TEST-RET'])
+  assert.equal(preview.lines.find((row) => row.source_type === 'receipt').order_no, 'PRC-TEST-PO')
+  assert.deepEqual(preview.totals, { system_qty: 8, system_amount: 80 })
+  const difference = okData(await f.api(route, { token: a.token, body: {
+    ...cosmetic, supplier_lines: [statement('receipt', 'PRC-TEST-GR', 10, 110), statement('return', 'PRC-TEST-RET', 2, 30)]
+  } }))
+  assert.equal(difference.status, 'difference')
+  assert.equal(difference.totals.diff_amount, 0, 'offsetting differences must still block confirmation')
+  assert.deepEqual(difference.lines.map((row) => row.diff_amount), [-10, -10])
+  assert.equal(okData(await f.api(route, { token: b.token })).total, 0)
+  notFound(await f.api(`${route}/${difference.id}`, { token: b.token }), 'outside detail')
+
+  const confirm = (row, token = a.token) => f.api(`${route}/${row.id}/confirm`, { token, body: { revision: row.revision } })
+  rejected(await confirm(difference), 'PURCHASE_RECON_NOT_MATCHED')
+  const corrected = (previous, amount) => f.api(`${route}/${previous.id}`, {
+    token: a.token, method: 'PUT', body: { revision: previous.revision,
+      supplier_lines: [statement('receipt', 'PRC-TEST-GR', 10, amount), statement('return', 'PRC-TEST-RET', 2, 20)] }
+  })
+  const matched = okData(await corrected(difference, 100))
+  rejected(await corrected(difference, 100), 'PURCHASE_RECON_STALE')
+  f.db.prepare("UPDATE purchase_receipts SET total_amount=101 WHERE doc_no='PRC-TEST-GR'").run()
+  rejected(await confirm(matched), 'PURCHASE_RECON_SOURCE_CHANGED')
+  const refreshed = okData(await corrected(matched, 101))
+  const counts = () => ['purchase_settlements', 'purchase_payments'].map((name) => f.db.prepare(`SELECT COUNT(*) AS c FROM ${name}`).get().c)
+  const before = counts()
+  const [confirmed, retry] = (await Promise.all([confirm(refreshed), confirm(refreshed)])).map(okData)
+  assert.equal(confirmed.status, 'confirmed')
+  assert.equal(confirmed.confirmed_by, a.id)
+  assert.equal(retry.revision, confirmed.revision)
+  assert.deepEqual(counts(), before)
+  assert.equal(f.db.prepare("SELECT COUNT(*) AS c FROM audit_logs WHERE entity='purchase_reconciliations' AND action='CONFIRM'").get().c, 1)
+  rejected(await corrected(confirmed, 101), 'PURCHASE_RECON_CONFIRMED')
+
+  const foodDb = new Database(path.join(f.dir, 'gml_food.db'))
+  t.after(() => foodDb.close())
+  const foodToken = await f.login('admin', '12345', 'food')
+  assert.equal(okData(await f.api(route, { token: foodToken })).total, 0, 'cosmetic reconciliation is not in food')
+  const food = { ...scope(foodDb, '2098-02-01', '2098-02-02'), match_mode: 'daily' }
+  receipt(foodDb, food, 'PRC-TEST-FOOD-1', '2098-02-01', 3, 30, 'received')
+  returned(foodDb, food, 'PRC-TEST-FOOD-RET', '2098-02-01', 1, 5, 'completed')
+  returned(foodDb, food, 'PRC-TEST-FOOD-NEG', '2098-02-02', 2, 10, 'confirmed')
+  const daily = okData(await f.api(query(food), { token: foodToken }))
+  assert.deepEqual(daily.lines.map((row) => [row.doc_no, row.system_amount, row.source_docs.length]), [['2098-02-01', 25, 2], ['2098-02-02', -10, 1]])
+  const dailySaved = okData(await f.api(route, { token: foodToken, body: {
+    ...food, supplier_lines: [statement('daily', '2098-02-01', null, 25), statement('daily', '2098-02-02', null, -10)]
+  } }))
+  assert.deepEqual(dailySaved.lines.map((row) => [row.status, row.supplier_qty, row.diff_qty]), [['matched', null, null], ['matched', null, null]])
+  assert.equal(dailySaved.totals.supplier_qty, null)
+  assert.equal(okData(await confirm(dailySaved, foodToken)).status, 'confirmed')
+  assert.equal(okData(await f.api(route, { token: a.token })).total, 1)
 })

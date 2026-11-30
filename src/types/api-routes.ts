@@ -11,14 +11,14 @@
 // 【注意】本文件由脚本写出：**文件标识块也必须由脚本输出**，否则下次 gen:api 会把它冲掉 ——
 //   "登记了不等于守住了"。改格式请改 scripts/gen-api-types.mjs。
 // ============================================================================
-// 路径 530 条 ｜ 标签 34 个
+// 路径 535 条 ｜ 标签 34 个
 //
 // 用法：
 //   import { typedGet, typedPost } from '../api/typed'
 //   typedGet('/api/purchase/chain/overview')   // 路径写错编译期就报
 
 export const OPENAPI_VERSION = '1.45.0'
-export const API_ROUTE_COUNT = 530
+export const API_ROUTE_COUNT = 535
 
 /** 全部已登记的接口路径 */
 export type ApiRoute =
@@ -437,6 +437,11 @@ export type ApiRoute =
   | '/api/purchase/receipts'
   | '/api/purchase/receipts/{id}'
   | '/api/purchase/receipts/{id}/close'
+  | '/api/purchase/reconciliations'
+  | '/api/purchase/reconciliations/options'
+  | '/api/purchase/reconciliations/preview'
+  | '/api/purchase/reconciliations/{id}'
+  | '/api/purchase/reconciliations/{id}/confirm'
   | '/api/purchase/requisitions'
   | '/api/purchase/requisitions/{id}'
   | '/api/purchase/requisitions/{id}/convert'
@@ -970,6 +975,11 @@ export type ApiRouteMap = {
   '/api/purchase/receipts': { get: true }
   '/api/purchase/receipts/{id}': { get: true }
   '/api/purchase/receipts/{id}/close': { post: true }
+  '/api/purchase/reconciliations': { get: true; post: true }
+  '/api/purchase/reconciliations/options': { get: true }
+  '/api/purchase/reconciliations/preview': { get: true }
+  '/api/purchase/reconciliations/{id}': { get: true; put: true }
+  '/api/purchase/reconciliations/{id}/confirm': { post: true }
   '/api/purchase/requisitions': { get: true; post: true }
   '/api/purchase/requisitions/{id}': { get: true }
   '/api/purchase/requisitions/{id}/convert': { post: true }
@@ -1512,6 +1522,11 @@ export const API_ROUTES: readonly ApiRoute[] = [
   '/api/purchase/receipts',
   '/api/purchase/receipts/{id}',
   '/api/purchase/receipts/{id}/close',
+  '/api/purchase/reconciliations',
+  '/api/purchase/reconciliations/options',
+  '/api/purchase/reconciliations/preview',
+  '/api/purchase/reconciliations/{id}',
+  '/api/purchase/reconciliations/{id}/confirm',
   '/api/purchase/requisitions',
   '/api/purchase/requisitions/{id}',
   '/api/purchase/requisitions/{id}/convert',
@@ -2046,6 +2061,11 @@ export const ROUTE_METHODS: Record<ApiRoute, string[]> = {
   '/api/purchase/receipts': ['get'],
   '/api/purchase/receipts/{id}': ['get'],
   '/api/purchase/receipts/{id}/close': ['post'],
+  '/api/purchase/reconciliations': ['get', 'post'],
+  '/api/purchase/reconciliations/options': ['get'],
+  '/api/purchase/reconciliations/preview': ['get'],
+  '/api/purchase/reconciliations/{id}': ['get', 'put'],
+  '/api/purchase/reconciliations/{id}/confirm': ['post'],
   '/api/purchase/requisitions': ['get', 'post'],
   '/api/purchase/requisitions/{id}': ['get'],
   '/api/purchase/requisitions/{id}/convert': ['post'],

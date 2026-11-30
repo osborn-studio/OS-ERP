@@ -81,7 +81,7 @@ export default function Serials() {
             ['覆盖商品', '精华 / 香水 / 礼盒 / 套装']
           ].map(([l, v]) => (
             <Card key={String(l)} className="relative overflow-hidden" pad>
-              <div className="absolute left-0 top-0 bottom-0 w-[3px]" style={{ background: 'linear-gradient(#245b4a,#b58a4a)' }} />
+              <div className="absolute left-0 top-0 bottom-0 w-[3px] bg-gradient-to-b from-brand-600 to-brand-400" />
               <div className="text-[12px] text-slate-400">{l}</div>
               <div className="text-[20px] font-medium text-ink-900 mt-1">{typeof v === 'number' ? v.toLocaleString() : v}</div>
             </Card>

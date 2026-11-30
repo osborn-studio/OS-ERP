@@ -24,8 +24,8 @@
 import { Router } from 'express'
 import { getDb } from '../db/index.js'
 import { ok, fail, wrap, pageParams, paged, failFromError } from '../lib/http.js'
-import { requireAuth, requirePerm, requireInternal, attachOrgScope, currentUser, permContext } from '../middleware/auth.js'
-import { audit } from '../middleware/audit.js'
+import { requireAuth, requirePerm, requireInternal, attachOrgScope, currentUser, hasPerm, permContext } from '../middleware/auth.js'
+import { audit, auditStrict } from '../middleware/audit.js'
 import {
   PurchaseError, DocFlowError,
   createRequisition, getRequisition, listRequisitions, transitionRequisition,
@@ -41,6 +41,11 @@ import {
 import { explainLifecycle, assertEdgePermitted, getDocType } from '../lib/docflow.js'
 // 付款执行的证据闸 + 二人复核（ADR-0018）。`pay` 是采购域唯一真正动钱的动作，与收款确认走同一份判据。
 import { FundsError, confirmFunds, reviewFunds, assertNotPending, reviewOf, FUNDS_REVIEW_PERM } from '../lib/funds-review.js'
+import { withWriteRetry } from '../lib/tx.js'
+import {
+  confirmReconciliation, createReconciliation, getReconciliation, listReconciliations,
+  previewReconciliation, reconciliationOptions, updateReconciliation
+} from '../lib/purchase-reconciliation.js'
 
 const r = Router()
 
@@ -1012,5 +1017,71 @@ r.post(
     return ok(res, out)
   })
 )
+
+// 采购对账与采购结算分别落账。范围随来源仓库所属组织，确认仅锁定对账快照。
+const reconcileReadGate = [requireAuth, requireInternal('采购对账'), requirePerm(...PO_READ_PERMS, 'purchase.settle.view', 'purchase.settle.edit', 'purchase.settle.audit'), attachOrgScope]
+const reconcileEditGate = [requireAuth, requireInternal('采购对账'), requirePerm('purchase.settle.edit'), attachOrgScope]
+const reconcileConfirmGate = [requireAuth, requireInternal('采购对账'), requirePerm('purchase.settle.audit'), attachOrgScope]
+
+r.get('/reconciliations/options', reconcileReadGate, guard((req, res) => {
+  const db = getDb()
+  const options = reconciliationOptions(db, req.orgScope)
+  const permissions = permContext(db, req.user)
+  const canWrite = options.warehouses.length > 0
+  return ok(res, {
+    ...options,
+    can_edit: canWrite && hasPerm(permissions, 'purchase.settle.edit'),
+    can_confirm: canWrite && hasPerm(permissions, 'purchase.settle.audit')
+  })
+}))
+
+r.get('/reconciliations/preview', reconcileReadGate, guard((req, res) => {
+  return ok(res, previewReconciliation(getDb(), req.query, req.orgScope))
+}))
+
+r.get('/reconciliations', reconcileReadGate, guard((req, res) => {
+  const page = pageParams(req)
+  const result = listReconciliations(getDb(), req.query, req.orgScope, page)
+  return paged(res, { ...result, page: page.page, pageSize: page.pageSize })
+}))
+
+r.get('/reconciliations/:id', reconcileReadGate, guard((req, res) => {
+  return ok(res, getReconciliation(getDb(), req.params.id, req.orgScope))
+}))
+
+function recordReconciliationAudit(req, row, action) {
+  auditStrict(req, { action, module: 'purchase', entity: 'purchase_reconciliations', entityId: row.id,
+    detail: { doc_no: row.doc_no, status: row.status, revision: row.revision } })
+}
+
+r.post('/reconciliations', reconcileEditGate, guard((req, res) => {
+  const db = getDb()
+  const row = withWriteRetry(db, () => {
+    const result = createReconciliation(db, req.body ?? {}, req.orgScope, actorOf(req).id)
+    recordReconciliationAudit(req, result, 'CREATE')
+    return result
+  }, { label: 'purchase_reconciliation_create' })
+  return ok(res, row)
+}))
+
+r.put('/reconciliations/:id', reconcileEditGate, guard((req, res) => {
+  const db = getDb()
+  const row = withWriteRetry(db, () => {
+    const result = updateReconciliation(db, req.params.id, req.body ?? {}, req.orgScope)
+    recordReconciliationAudit(req, result, 'UPDATE')
+    return result
+  }, { label: 'purchase_reconciliation_update' })
+  return ok(res, row)
+}))
+
+r.post('/reconciliations/:id/confirm', reconcileConfirmGate, guard((req, res) => {
+  const db = getDb()
+  const result = withWriteRetry(db, () => {
+    const outcome = confirmReconciliation(db, req.params.id, req.body?.revision, req.orgScope, actorOf(req).id)
+    if (outcome.changed) recordReconciliationAudit(req, outcome.row, 'CONFIRM')
+    return outcome.row
+  }, { label: 'purchase_reconciliation_confirm' })
+  return ok(res, result)
+}))
 
 export default r
