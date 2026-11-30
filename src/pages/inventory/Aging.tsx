@@ -73,7 +73,7 @@ export default function Aging() {
           <div className="grid grid-cols-5 gap-3 mb-3">
             {(aging.data?.buckets || []).map((b: any) => (
               <Card key={b.bucket} pad className="relative overflow-hidden">
-                <div className="absolute left-0 top-0 bottom-0 w-[3px]" style={{ background: 'linear-gradient(#245b4a,#b58a4a)' }} />
+                <div className="absolute left-0 top-0 bottom-0 w-[3px] bg-gradient-to-b from-brand-600 to-brand-400" />
                 <div className={`text-[11px] px-1.5 py-0.5 rounded w-fit ${bucketColor[b.bucket] || ''}`}>{b.label}</div>
                 <div className="text-[20px] font-medium text-ink-900 mt-1.5">{num(b.qty)}</div>
                 <div className="text-[11px] text-slate-400 mt-0.5">金额 ¥{num(Math.round(b.amount))}</div>
@@ -150,7 +150,7 @@ export default function Aging() {
               const s = (abc.data?.summary || []).find((x: any) => x.class === c)
               return (
                 <Card key={c} pad className="relative overflow-hidden">
-                  <div className="absolute left-0 top-0 bottom-0 w-[3px]" style={{ background: 'linear-gradient(#245b4a,#b58a4a)' }} />
+                  <div className="absolute left-0 top-0 bottom-0 w-[3px] bg-gradient-to-b from-brand-600 to-brand-400" />
                   <div className="flex items-center gap-2">
                     <span className={`w-6 h-6 rounded-md ${bg} ${color} flex items-center justify-center text-[13px] font-medium`}>{c}</span>
                     <span className="text-[12px] text-slate-400">{c === 'A' ? '头部 80% 金额' : c === 'B' ? '80%-95%' : '尾部 5%'}</span>

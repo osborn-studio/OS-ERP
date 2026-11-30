@@ -28,7 +28,7 @@ import { hasDealer } from '../../constants/capabilities'
 function SupplierTable() {
   const { label } = useDict()
   const { industry } = useAuth()
-  const supplierDesc = industry === 'apparel' ? '面料 / 辅料 / 成衣代工（OEM）供应商' : '化妆品原料 / 包材 / OEM 供应商'
+  const supplierDesc = industry === 'food' ? '食材 / 包材 / 中央厨房供货方' : industry === 'apparel' ? '面料 / 辅料 / 成衣代工（OEM）供应商' : '化妆品原料 / 包材 / OEM 供应商'
   const fields: FieldDef[] = [
     { key: 'code', label: '供应商编码', width: 110, required: true },
     { key: 'name', label: '供应商名称', width: 220, required: true },

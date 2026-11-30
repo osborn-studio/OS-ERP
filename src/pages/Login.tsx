@@ -97,7 +97,6 @@ export default function Login() {
       .catch(() => setIndustries([{ code: 'cosmetic', name: '美妆连锁', label: '美妆连锁版' }]))
   }, [])
 
-  const meta = INDUSTRY_META[industry] || INDUSTRY_META.cosmetic
   // 餐饮版没有经销商 —— 这是业务形态，不是权限
   const roles = DEMO_ROLES.filter((r) => !r.industries || r.industries.includes(industry))
 
@@ -125,220 +124,115 @@ export default function Login() {
   }
 
   return (
-    <div className="h-full flex">
-      {/* ---------------- 左：品牌区 ---------------- */}
-      <div
-        className="hidden lg:flex w-[44%] text-white flex-col justify-between p-10 relative overflow-hidden"
-        style={{ background: 'linear-gradient(150deg,#0b3d68 0%,#185fa5 55%,#2b82c9 100%)' }}
-      >
-        <div className="relative z-10 flex items-center gap-3">
-          <div
-            className="w-9 h-9 rounded-lg flex items-center justify-center font-medium title-serif"
-            style={{ background: 'rgba(255,255,255,.16)', border: '1px solid rgba(134,188,237,.5)' }}
-          >
-            {PRODUCT_GLYPH}
-          </div>
+    <div className="suite-login">
+      <aside className="suite-login-story" aria-label="产品介绍">
+        <div className="suite-login-brand">
+          <div className="suite-login-mark">{PRODUCT_GLYPH}</div>
           <div>
-            <div className="text-[15px] font-medium title-serif">{PRODUCT_NAME}</div>
-            <div className="text-[11.5px] text-white/55 mt-0.5">{PRODUCT_SUBTITLE}</div>
+            <div className="text-[17px] font-semibold">{PRODUCT_NAME}</div>
+            <div className="text-[12px] text-white/70 mt-1">{PRODUCT_SUBTITLE}</div>
           </div>
         </div>
-
-        <div className="relative z-10 max-w-md">
-          <div className="w-12 h-[2px] mb-5" style={{ background: 'linear-gradient(90deg,#67e8f9,transparent)' }} />
-          <h1 className="title-serif text-[27px] leading-10 font-medium mb-4">
-            采购、库存与销售
-            <br />
-            让业务记录清楚可查
-          </h1>
-          <p className="text-[13px] text-white/75 leading-6 mb-6">
-            线上 OMS · 采购闭环 · 多渠道销售 · 批次效期存货 · 门店 POS 与日结 · 经销商政策与对账 ·
-            业财一体凭证。{enabled('agent_access') ? '当前演示开放 MCP，操作仍受角色权限与人工确认约束。' : '功能以当前实例已启用的范围为准。'}
+        <div className="suite-login-story-copy">
+          <p className="text-[13px] font-medium text-white/70 mb-4">企业业务工作空间</p>
+          <h1>采购、库存与销售<br />让业务记录清楚可查</h1>
+          <p className="text-[14px] leading-7 text-white/75 mt-5 mb-7">
+            从业务单据进入，核对到货、出入库、发货和往来记录，按岗位办理日常工作。
           </p>
           <div className="grid grid-cols-2 gap-3">
             {[
               ['采购', '订单与到货记录'],
               ['库存', '批次与出入库明细'],
               ['销售', '订单与发货记录'],
-              ['权限', '按角色划分操作范围']
-            ].map(([n, t]) => (
-              <div
-                key={t}
-                className="rounded-lg p-3"
-                style={{ background: 'rgba(255,255,255,.09)', border: '1px solid rgba(134,188,237,.28)' }}
-              >
-                <div className="text-[19px] font-medium title-serif text-white">{n}</div>
-                <div className="text-[11.5px] text-white/65 mt-0.5">{t}</div>
+              ['往来', '应收应付与收付款登记']
+            ].map(([name, description]) => (
+              <div key={name} className="rounded-lg border border-white/20 p-3">
+                <div className="text-[15px] font-medium">{name}</div>
+                <div className="text-[12px] text-white/70 mt-1 leading-5">{description}</div>
               </div>
             ))}
           </div>
         </div>
-
-        <div className="relative z-10">
-          <div className="inline-flex items-center gap-1.5 text-[11.5px] px-2 py-1 rounded border border-cyan-300/40 bg-white/10">
-            <Sparkles size={12} /> {isDemo ? 'DEMO 演示环境 · 数据为程序生成的虚构样例' : 'OS EGP · 企业业务管理'}
-          </div>
+        <div className="text-[12px] leading-6 text-white/70">
+          <div className="flex items-center gap-2"><Sparkles size={14} />{isDemo ? 'DEMO 演示环境 · 数据为程序生成的虚构样例' : '企业账号 · 按授权范围使用'}</div>
+          <p className="mt-2">{enabled('agent_access') ? '当前演示开放 MCP，操作仍受角色权限与人工确认约束。' : '功能以当前实例已启用的范围为准。'}</p>
         </div>
-        <div className="absolute -right-24 -bottom-24 w-96 h-96 rounded-full bg-white/5" />
-        <div className="absolute -right-10 -top-20 w-72 h-72 rounded-full bg-cyan-300/10" />
-      </div>
+      </aside>
 
-      {/* ---------------- 右：登录表单 ---------------- */}
-      <div className="flex-1 flex items-start lg:items-center justify-center p-6 overflow-y-auto">
-        <div className="w-full max-w-[620px] py-6">
-          <div className="lg:hidden mb-5 flex items-center gap-2.5">
-            <div
-              className="w-9 h-9 rounded-lg text-white flex items-center justify-center font-medium title-serif"
-              style={{ background: 'linear-gradient(135deg,#185fa5 0%,#2b82c9 60%,#06b6d4 100%)' }}
-            >
-              {PRODUCT_GLYPH}
-            </div>
+      <main className="suite-login-main">
+        <div className="suite-login-card">
+          <div className="lg:hidden mb-6 flex items-center gap-3">
+            <div className="suite-brand-mark">{PRODUCT_GLYPH}</div>
             <div>
-              <div className="text-[15px] font-medium text-ink-900 title-serif">{PRODUCT_NAME}</div>
-              <div className="text-[11px] text-ink-500">{PRODUCT_SUBTITLE}</div>
+              <div className="text-[16px] font-semibold text-ink-900">{PRODUCT_NAME}</div>
+              <div className="text-[12px] text-ink-600 mt-0.5">{PRODUCT_SUBTITLE}</div>
             </div>
           </div>
-
-          <h2 className="title-serif text-[21px] font-medium text-ink-900 mb-1">登录</h2>
-          <p className="text-[13px] text-ink-600 mb-5">
-            {isDemo ? '选择行业和演示角色，或使用自己的账号登录。' : '选择所属行业，使用管理员为你开通的账号登录。'}
-          </p>
-
-          {sessionNotice && <div role="status" className="mb-4 rounded border p-3 text-sm">{sessionNotice}<button className="link ml-3" onClick={dismissSessionNotice}>关闭提示</button></div>}
-          <CapabilityStatus />
-          {/* ① 行业版本 */}
           <div className="mb-5">
-            <div className="text-[12px] text-slate-500 mb-2">
-              ① 行业版本 <span className="text-slate-400">· 各行业独立数据库</span>
-            </div>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="text-[12px] text-brand-700 font-medium mb-1">企业工作空间</div>
+            <h2 className="text-[24px] font-semibold text-ink-900">登录</h2>
+            <p className="text-[13px] text-ink-600 mt-2 leading-6">
+              {isDemo ? '选择行业和演示角色，或使用自己的账号登录。' : '选择所属行业，使用管理员为你开通的账号登录。'}
+            </p>
+          </div>
+          {sessionNotice && <div role="status" className="mb-4 rounded-lg border border-brand-200 bg-brand-50 p-3 text-[13px] text-brand-800">{sessionNotice}<button type="button" className="link ml-3" onClick={dismissSessionNotice}>关闭提示</button></div>}
+          <CapabilityStatus />
+
+          <section className="suite-login-section" aria-labelledby="login-industry-heading">
+            <h3 id="login-industry-heading" className="suite-login-section-title">① 行业版本 <span className="font-normal text-ink-600">· 选择本次使用的业务版本</span></h3>
+            <div className="suite-login-choices grid grid-cols-2 gap-2">
               {industries.map((x) => {
                 const m = INDUSTRY_META[x.code] || INDUSTRY_META.cosmetic
-                const active = x.code === industry
                 return (
-                  <button
-                    key={x.code}
-                    type="button"
-                    onClick={() => setIndustry(x.code)}
-                    className="text-left rounded-lg px-3 py-2.5 transition"
-                    style={{
-                      background: active ? 'linear-gradient(135deg,#185fa5 0%,#2b82c9 100%)' : '#fff',
-                      border: active ? '1px solid #185fa5' : '1px solid #e2e8f0',
-                      boxShadow: active ? '0 4px 14px rgba(24,95,165,.22)' : 'none'
-                    }}
-                  >
-                    <div className="flex items-center gap-2">
-                      <span className="text-[16px] leading-none">{m.emoji}</span>
-                      <span className={`text-[13px] font-medium ${active ? 'text-white' : 'text-slate-700'}`}>{x.label}</span>
+                  <button key={x.code} type="button" onClick={() => setIndustry(x.code)} className="suite-login-option" aria-pressed={x.code === industry}>
+                    <div className="flex items-center gap-2 text-ink-900">
+                      <span className="text-[16px] leading-none" aria-hidden="true">{m.emoji}</span>
+                      <span className="text-[14px] font-medium">{x.label}</span>
                     </div>
-                    <div className={`text-[11px] mt-1 leading-4 ${active ? 'text-white/75' : 'text-slate-400'}`}>{isDemo ? m.sample : '按企业已配置的数据使用'}</div>
+                    <div className="text-[12px] mt-1 leading-5 text-ink-600">{isDemo ? m.sample : '按企业已配置的数据使用'}</div>
                   </button>
                 )
               })}
             </div>
-          </div>
+          </section>
 
-          {/* ② 演示角色仅在服务器确认的 demo/test 模式展示 */}
-          {isDemo && <div className="mb-5">
-            <div className="text-[12px] text-slate-500 mb-2">
-              ② 演示角色 <span className="text-slate-400">· 点一张卡片即自动填入账号密码（共 {roles.length} 个）</span>
-            </div>
+          {/* Public demo credentials remain gated by the server-confirmed runtime mode. */}
+          {isDemo && <section className="suite-login-section" aria-labelledby="login-role-heading">
+            <h3 id="login-role-heading" className="suite-login-section-title">② 演示角色 <span className="font-normal text-ink-600">· 点选后填入账号密码（共 {roles.length} 个）</span></h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              {roles.map((r) => {
-                const on = picked === r.u
-                return (
-                  <button
-                    key={r.u}
-                    type="button"
-                    onClick={() => pickRole(r)}
-                    className="text-left rounded-lg px-3 py-2 transition"
-                    style={{
-                      background: on ? '#f1f8ff' : '#fff',
-                      border: on ? '1px solid #2b82c9' : '1px solid #e2e8f0',
-                      boxShadow: on ? '0 0 0 3px rgba(43,130,201,.10)' : 'none'
-                    }}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className={`text-[13px] font-medium ${on ? 'text-brand-700' : 'text-slate-700'}`}>{r.label}</span>
-                      <span className="text-[10.5px] text-slate-400 tabular-nums shrink-0">
-                        {r.u} / {r.p}
-                      </span>
-                    </div>
-                    <div className="text-[11px] text-slate-400 mt-0.5 leading-4">{r.scope}</div>
-                  </button>
-                )
-              })}
+              {roles.map((role) => (
+                <button key={role.u} type="button" onClick={() => pickRole(role)} className="suite-login-option" aria-pressed={picked === role.u}>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[13px] font-medium text-ink-900">{role.label}</span>
+                    <span className="text-[11px] text-ink-600 tabular-nums shrink-0">{role.u} / {role.p}</span>
+                  </div>
+                  <div className="text-[12px] text-ink-600 mt-1 leading-5">{role.scope}</div>
+                </button>
+              ))}
             </div>
-            {industry === 'food' && (
-              <div className="text-[11px] text-slate-400 mt-1.5">
-                连锁餐饮版为总部直营门店，<b>没有经销商</b>，所以不列经销商账号 —— 这是业务形态差异，不是权限没配。
-              </div>
-            )}
-          </div>}
+            {industry === 'food' && <p className="text-[12px] text-ink-600 mt-2 leading-5">连锁餐饮版为总部直营门店，没有经销商，因此不列经销商账号。</p>}
+          </section>}
 
-          {/* ③ 账号密码 */}
           <form onSubmit={submit} className="flex flex-col gap-3">
-            <div className="text-[12px] text-slate-500 -mb-1">账号密码</div>
+            <h3 className="suite-login-section-title !mb-0">{isDemo ? '③ 账号密码' : '账号密码'}</h3>
             <Field label="账号" required>
-              <input
-                className="input"
-                value={picked && !isDemo ? '' : form.username}
-                onChange={(e) => {
-                  setForm({ ...form, username: e.target.value })
-                  setPicked('')
-                }}
-                placeholder="请输入账号"
-                autoComplete="username"
-              />
+              <input className="input" value={picked && !isDemo ? '' : form.username} onChange={(event) => { setForm({ ...form, username: event.target.value }); setPicked('') }} placeholder="请输入账号" autoComplete="username" />
             </Field>
             <Field label="密码" required>
-              <input
-                className="input"
-                type="password"
-                value={picked && !isDemo ? '' : form.password}
-                onChange={(e) => {
-                  setForm({ ...form, password: e.target.value })
-                  setPicked('')
-                }}
-                placeholder="请输入密码"
-                autoComplete="current-password"
-              />
+              <input className="input" type="password" value={picked && !isDemo ? '' : form.password} onChange={(event) => { setForm({ ...form, password: event.target.value }); setPicked('') }} placeholder="请输入密码" autoComplete="current-password" />
             </Field>
-            <button className="btn-primary w-full h-10" disabled={loading}>
-              {loading ? '登录中…' : '登 录'}
-            </button>
+            <button type="submit" className="btn-primary w-full !h-10 mt-1" disabled={loading} aria-busy={loading || undefined}>{loading ? '登录中…' : '登录'}</button>
           </form>
 
-          {/* 其他入口 */}
-          <div className="mt-4 grid grid-cols-2 sm:grid-cols-4 gap-2">
-            <a href="/pos" target="_blank" rel="noreferrer"
-              className="border border-brand-200 bg-brand-50/60 rounded-md px-2.5 py-2 hover:bg-brand-50 transition">
-              <div className="text-[12px] font-medium text-brand-700 flex items-center gap-1"><Monitor size={12} /> 门店 POS</div>
-              <div className="text-[10.5px] text-slate-500 mt-0.5">店员收银台</div>
-            </a>
-            {enabled('public_mall') && <a href="/mall" target="_blank" rel="noreferrer"
-              className="border border-brand-200 bg-brand-50/60 rounded-md px-2.5 py-2 hover:bg-brand-50 transition">
-              <div className="text-[12px] font-medium text-brand-700">线上商城 H5</div>
-              <div className="text-[10.5px] text-slate-500 mt-0.5">订单进 OMS</div>
-            </a>}
-            {isDemo && <a href="/docs/demo-flow.html" target="_blank" rel="noreferrer"
-              className="border border-tech-200 bg-tech-50/60 rounded-md px-2.5 py-2 hover:bg-tech-50 transition">
-              <div className="text-[12px] font-medium text-tech-700 flex items-center gap-1"><PlayCircle size={12} /> 演示手册</div>
-              <div className="text-[10.5px] text-slate-500 mt-0.5">按角色排的剧本</div>
-            </a>}
-            <a href="/docs/manual.html" target="_blank" rel="noreferrer"
-              className="border border-tech-200 bg-tech-50/60 rounded-md px-2.5 py-2 hover:bg-tech-50 transition">
-              <div className="text-[12px] font-medium text-tech-700 flex items-center gap-1"><BookOpen size={12} /> 操作手册</div>
-              <div className="text-[10.5px] text-slate-500 mt-0.5">19 个模块</div>
-            </a>
-          </div>
-
-          {isDemo && <div className="mt-4 text-[11px] text-slate-400 leading-5">
-            本系统为<b>演示环境</b>：商品、客户、门店、单据均为程序生成的虚构样例，不含真实商业数据。
-            账号密码见上方角色卡片（重建数据后恢复默认）。
-          </div>}
+          <nav className="mt-5 pt-4 border-t border-ink-200 flex flex-wrap gap-2" aria-label="其他入口与手册">
+            <a href="/pos" target="_blank" rel="noreferrer" className="btn-ghost btn-sm"><Monitor size={14} />门店 POS</a>
+            {enabled('public_mall') && <a href="/mall" target="_blank" rel="noreferrer" className="btn-ghost btn-sm">线上商城 H5</a>}
+            {isDemo && <a href="/docs/demo-flow.html" target="_blank" rel="noreferrer" className="btn-ghost btn-sm"><PlayCircle size={14} />演示手册</a>}
+            <a href="/docs/manual.html" target="_blank" rel="noreferrer" className="btn-ghost btn-sm"><BookOpen size={14} />操作手册</a>
+          </nav>
+          {isDemo && <p className="mt-4 text-[12px] text-ink-600 leading-6">本系统为演示环境：商品、客户、门店、单据均为程序生成的虚构样例，不含真实商业数据。账号密码见上方角色卡片。</p>}
         </div>
-      </div>
+      </main>
     </div>
   )
 }

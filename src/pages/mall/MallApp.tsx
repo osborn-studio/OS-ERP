@@ -46,7 +46,7 @@ export default function MallApp() {
   const go = (name: string, extra: any = {}) => { setPage({ name, ...extra }); window.scrollTo(0, 0) }
 
   return (
-    <div className="min-h-screen bg-paper text-ink-900">
+    <div className="suite-mall min-h-screen bg-paper text-ink-900">
       {/* 移动端容器：桌面预览时居中显示手机宽度 */}
       <div className="mx-auto max-w-[480px] min-h-screen bg-white pb-16 relative shadow-sm">
         {page.name === 'home' && <Home go={go} />}
@@ -59,14 +59,14 @@ export default function MallApp() {
         {page.name === 'mine' && <Mine phone={phone} go={go} onLogout={() => { localStorage.removeItem('gml_mall_phone'); setMallToken(''); setPhone(''); go('home') }} />}
 
         {/* 底部 Tab */}
-        <nav className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[480px] bg-white border-t border-ink-300 flex z-20">
+        <nav aria-label="商城页面" className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[480px] bg-white border-t border-ink-300 flex z-20">
           {([
             ['home', '首页', HomeIcon],
             ['mall', '全部商品', LayoutGrid],
             ['cart', '购物车', ShoppingCart],
             ['mine', '我的', User]
           ] as const).map(([k, label, Icon]) => (
-            <button key={k} onClick={() => { setTab(k as any); go(k === 'mall' ? 'category' : k) }}
+            <button type="button" key={k} aria-pressed={tab === k} onClick={() => { setTab(k as any); go(k === 'mall' ? 'category' : k) }}
               className={`flex-1 py-2 flex flex-col items-center gap-0.5 text-[10px] ${tab === k ? 'text-brand-700 font-medium' : 'text-slate-400'}`}>
               <div className="relative">
                 <Icon size={19} />

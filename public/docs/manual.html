@@ -7,9 +7,9 @@
 <meta name="description" content="按模块排：每个页面回答什么问题、字段什么含义、状态怎么流转" />
 <style>
   :root{
-    --brand:#185fa5; --brand-600:#2b82c9; --tech:#06b6d4;
+    --brand:#235dd3; --brand-600:#143e87; --tech:#235dd3;
     --ink-900:#0f172a; --ink-700:#334155; --ink-500:#64748b; --ink-300:#cbd5e1;
-    --bg:#f6f9fc; --line:#e2e8f0;
+    --bg:#f5f7fb; --line:#e2e8f0;
   }
   *{box-sizing:border-box}
   body{margin:0;background:var(--bg);color:var(--ink-900);
@@ -20,8 +20,7 @@
     backdrop-filter:saturate(180%) blur(8px);border-bottom:1px solid var(--line)}
   .top-in{max-width:1280px;margin:0 auto;padding:10px 20px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
   .logo{width:30px;height:30px;border-radius:8px;color:#fff;display:flex;align-items:center;justify-content:center;
-    font-weight:600;font-size:14px;background:linear-gradient(135deg,#185fa5 0%,#2b82c9 58%,#06b6d4 100%);
-    box-shadow:0 6px 16px rgba(24,95,165,.28)}
+    font-weight:600;font-size:14px;background:var(--brand)}
   .brand{font-size:14.5px;font-weight:600}
   .brand small{display:block;font-weight:400;font-size:11.5px;color:var(--ink-500)}
   .tag{font-size:11px;padding:1px 7px;border-radius:999px;border:1px solid var(--line);color:var(--brand);
@@ -94,16 +93,18 @@
     <input class="search" id="q" placeholder="搜索目录…" />
     <a class="back" href="install.html">安装</a>
     <a class="back" href="manual.html">操作</a>
+    <a class="back" href="suite.html">统一操作</a>
     <a class="back" href="demo-flow.html">演示</a>
     <a class="back" href="dev.html">开发与MCP</a>
     <a class="back" href="security.html">安全说明</a>
-    <a class="back" href="http://127.0.0.1:3001/login">返回系统</a>
+    <a class="back" href="/">返回系统</a>
   </div>
 </header>
 <div class="wrap">
   <nav class="toc" id="toc">
     <div class="t">功能模块操作手册</div>
-    <a class="toc-l2" data-depth="2" href="#一-登录和通用操作">一 登录和通用操作</a>
+    <a class="toc-l2" data-depth="2" href="#本轮统一界面说明030-alpha1">本轮统一界面说明（0.3.0-alpha.1）</a>
+<a class="toc-l2" data-depth="2" href="#一-登录和通用操作">一 登录和通用操作</a>
 <a class="toc-l2" data-depth="2" href="#二-角色和数据范围">二 角色和数据范围</a>
 <a class="toc-l2" data-depth="2" href="#三-经营看板">三 经营看板</a>
 <a class="toc-l2" data-depth="2" href="#四-主数据">四 主数据</a>
@@ -369,8 +370,21 @@
   </nav>
   <main id="doc">
 <h1 id="伴圆ai原生erp-操作手册">伴圆AI原生ERP 操作手册</h1>
-<p>本手册供管理员、业务关键用户及实施人员使用，2026年10月24日修订。范围包括总部后台、门店 POS、线上商城、经销商订货及 MCP 管理。</p>
+<p>本手册供管理员、业务关键用户及实施人员使用。主体业务章节于2026年10月24日修订；2026年11月30日补充 <code>0.3.0-alpha.1</code> 统一界面说明。范围包括总部后台、门店 POS、线上商城、经销商订货及 MCP 管理。</p>
 <p><strong>运行模式提示</strong>：系统缺省是生产模式（空库、无样本数据、只有 bootstrap 建立的管理员，见安装手册第五章）；第一至第十八章中的样本账号（admin、scm、store01、dealer01 等）、固定验证码、商城、奇门与 MCP 演示<strong>仅在显式的演示模式（<code>GML_RUNTIME_MODE=demo</code>）下可用</strong>，数据均为虚构样例。生产模式下商城、奇门、OMS 模拟、IM 同步和 MCP 返回 503 <code>FEATURE_DISABLED</code>。第十九章起是生产模式的专项说明。</p>
+<h2 id="本轮统一界面说明030-alpha1">本轮统一界面说明（0.3.0-alpha.1）</h2>
+<p>总部 81 条页面路径采用统一应用框架。左侧按业务模块进入，顶栏“查找功能与页面”支持按名称查找和 <code>⌘ K</code> / <code>Ctrl K</code>；搜索、最近使用及快捷入口均按当前身份、行业与已启用能力裁剪。工作范围条用于确认当前行业、角色和数据范围。完整使用方法见 <a href="suite.html">08 统一界面与操作指引</a>。</p>
+<p>通用列表采用“输入关键词或条件 → 查询（或 Enter）→ 查看结果 → 分页”的顺序；改变查询回到第一页，“重置”恢复页面初始条件，“刷新”重读当前查询。新增、刷新、导出等操作集中于页头；必填错误就地提示，保存失败保留表单。共享弹窗支持键盘与内容滚动，窄屏表单按单列排列。复杂单据继续使用原有确认、审批、过账、收付款和库存流程。</p>
+<p><strong>查询能力以列表接口为准</strong>，不会只过滤当前一页来冒充全库查询：</p>
+<div class="table-wrap"><table><thead><tr><th>列表</th><th>可用的关键词范围</th></tr></thead><tbody><tr><td>商品</td><td>商品名称、SPU 编码、品牌名称</td></tr>
+<tr><td>品牌、品类、仓库、出入库单据类型</td><td>编码、名称</td></tr>
+<tr><td>门店</td><td>编码、名称、城市</td></tr>
+<tr><td>经销商</td><td>编码、名称、城市、联系人</td></tr>
+<tr><td>供应商</td><td>编码、名称、联系人</td></tr>
+<tr><td>用户</td><td>登录账号、姓名</td></tr>
+<tr><td>采购到货（收货单）</td><td>收货单号、供应商名称；原有未生效的供应商下拉筛选已移除</td></tr></tbody></table></div>
+<p>操作审计日志、OMS 同步日志、采购退货、销售发货、销售退货这 5 个通用列表不显示关键词框。OMS 同步日志仍可按平台、同步类型筛选；其余页面只提供真实可用的条件与分页，不展示后端忽略的筛选。专用审计检索页与上述操作审计列表属于不同入口，按各页实际提示使用。</p>
+<p>门店 POS 保留触屏作业结构，商城保留消费者移动流程；不会套用总部侧栏。新版是开发预览，本节说明不表示已完成所有业务链路、真实外部连接器或生产验收。</p>
 <h2 id="一-登录和通用操作">一 登录和通用操作</h2>
 <ol><li>启动系统，打开 /login，先选美妆连锁或连锁餐饮。</li><li>选择角色卡片或手工填账号密码，点击登录。生产模式只用 bootstrap 建立的管理员及其创建的账号；下文及演示手册里的 admin、scm 等样本账号与初始密码仅限演示模式，不得在生产使用。</li><li>从左侧进入对应业务模块。门店账号从 /pos 进入本店业务，经销商从订货中心进入本人数据。</li><li>退出后重新选择行业即可切换独立行业库。不同角色比较建议使用不同浏览器用户配置或无痕窗口，避免同一浏览器会话相互覆盖。</li></ol>
 <p>列表通常支持关键词、状态筛选、分页及详情。新增后先保存草稿，核对后再提交或确认；行内按钮随状态、权限变化。遇到拒绝提示，应核对前置单据、可用库存、当前角色和数据范围，不要反复点击。</p>

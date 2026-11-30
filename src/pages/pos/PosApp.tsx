@@ -79,7 +79,7 @@ export default function PosApp() {
 
   if (!token || !user) {
     return (
-      <div className="min-h-screen bg-paper flex items-center justify-center p-4">
+      <div className="suite-pos suite-pos-login min-h-screen bg-paper flex items-center justify-center p-4">
         <div className="w-full max-w-sm bg-white rounded-xl border border-ink-300 p-6 shadow-sm">
           <div className="flex items-center gap-2 mb-1">
             <div className="w-8 h-8 rounded-lg bg-brand-700 text-white flex items-center justify-center font-medium">P</div>
@@ -87,8 +87,8 @@ export default function PosApp() {
           </div>
           <p className="text-[12px] text-slate-400 mb-5">请使用门店店员账号登录{isDemo && '（演示：store01 ~ store05 / 123456）'}</p>
           <CapabilityStatus />
-          <input className="input mb-2" placeholder="账号" value={u} onChange={(e) => setU(e.target.value)} autoFocus />
-          <input className="input mb-3" type="password" placeholder="密码" value={p}
+          <input className="input mb-2" aria-label="门店账号" autoComplete="username" placeholder="账号" value={u} onChange={(e) => setU(e.target.value)} autoFocus />
+          <input className="input mb-3" aria-label="门店密码" autoComplete="current-password" type="password" placeholder="密码" value={p}
             onChange={(e) => setP(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && login()} />
           {sessionNotice && <p role="status" className="mb-3 text-sm text-amber-700">{sessionNotice}</p>}
           {loginErr && <div className="text-[12px] text-red-500 mb-2">{loginErr}</div>}
@@ -100,7 +100,7 @@ export default function PosApp() {
   }
 
   return (
-    <div className="min-h-screen bg-paper flex flex-col">
+    <div className="suite-pos min-h-screen bg-paper flex flex-col">
       {/* 顶栏 */}
       <header className="h-13 bg-brand-800 text-white flex items-center justify-between px-3 py-2">
         <div className="flex items-center gap-2 min-w-0">
@@ -145,7 +145,7 @@ export default function PosApp() {
 
       {/* 底部 Tab（触屏友好）。8 个页签在手机宽度下放不下 —— 横向可滚，
           而不是缩成谁也点不准的 4px 间隙。 */}
-      <nav className="bg-white border-t border-ink-300 flex shrink-0 overflow-x-auto">
+      <nav aria-label="门店工作任务" className="bg-white border-t border-ink-300 flex shrink-0 overflow-x-auto">
         {([
           ['cash', '收银', ShoppingBag],
           ['shift', '交班核款', ClipboardCheck],
@@ -156,7 +156,7 @@ export default function PosApp() {
           ['receive', '门店收货', Inbox],
           ['orders', '本机单据', ClipboardList]
         ] as const).map(([k, label, Icon]) => (
-          <button key={k} onClick={() => setTab(k as any)}
+          <button type="button" key={k} aria-pressed={tab === k} onClick={() => setTab(k as any)}
             className={`flex-1 min-w-[72px] py-2.5 flex flex-col items-center gap-0.5 text-[11px] whitespace-nowrap ${tab === k ? 'text-brand-700 font-medium' : 'text-slate-400'}`}>
             <Icon size={18} />
             {label}

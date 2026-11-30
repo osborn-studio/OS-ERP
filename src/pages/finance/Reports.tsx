@@ -80,14 +80,15 @@ export default function Reports() {
   ]
 
   return (
-    <div className="p-4">
-      <div className="flex items-center gap-2 mb-3 flex-wrap">
-        <FileSpreadsheet size={15} className="text-brand-700" />
-        <div className="text-[15px] font-medium title-serif">财务报表</div>
-        <div className="text-[11px] text-slate-400">三张主表 · 科目余额 · 期间关账 · 年度分配 · 期初余额 · 经营分析</div>
-        <span className="flex-1" />
-        <span className="text-[11px] text-slate-500">期间</span>
-        <select className="border border-ink-300 rounded px-2 py-1 text-[12px]" value={period} onChange={(e) => setPeriod(e.target.value)}>
+    <div className="min-w-0">
+      <div className="suite-page-heading">
+        <div>
+          <h1 className="suite-page-title inline-flex items-center gap-2"><FileSpreadsheet size={22} className="text-brand-700" />财务报表</h1>
+          <p className="suite-page-description">三张主表 · 科目余额 · 期间关账 · 年度分配 · 期初余额 · 经营分析</p>
+        </div>
+        <label className="suite-toolbar text-[13px] text-ink-600">
+          <span>期间</span>
+        <select className="input w-auto max-w-full" value={period} onChange={(e) => setPeriod(e.target.value)}>
           <option value="">（未选择）</option>
           {(meta.periods || []).map((p: any) => (
             <option key={p.period} value={p.period}>
@@ -95,12 +96,13 @@ export default function Reports() {
             </option>
           ))}
         </select>
+        </label>
       </div>
-      {err && <div className="text-[12px] text-red-500 mb-2">{err}</div>}
-      <div className="flex gap-1.5 mb-3 flex-wrap">
+      {err && <div role="alert" className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[13px] text-red-700">{err}</div>}
+      <div className="suite-toolbar mb-4" aria-label="财务报表功能">
         {TABS.map(([k, label]) => (
-          <button key={k} onClick={() => setTab(k)}
-            className={`px-3 py-1.5 rounded border text-[12px] ${tab === k ? 'bg-brand-700 text-white border-brand-700' : 'border-ink-300 text-slate-600 bg-white'}`}>
+          <button key={k} type="button" aria-pressed={tab === k} onClick={() => setTab(k)}
+            className={tab === k ? 'btn-primary' : 'btn-ghost'}>
             {label}
           </button>
         ))}
@@ -246,7 +248,7 @@ function MainReports({ period, meta, onErr }: any) {
 
   return (
     <div>
-      <div className="flex items-center gap-1.5 mb-2 flex-wrap">
+      <div className="suite-toolbar mb-3">
         {REPORT_TABS.map(([k, label]) => (
           <button key={k} onClick={() => setCode(k)}
             className={`px-2.5 py-1 rounded border text-[12px] ${code === k ? 'bg-brand-50 text-brand-700 border-brand-300' : 'border-ink-300 text-slate-600 bg-white'}`}>
@@ -422,7 +424,7 @@ function MainReports({ period, meta, onErr }: any) {
               </div>
             )}
           </div>
-          <table className="w-full text-[12px]">
+          <div className="table-wrap"><table className="tbl min-w-[560px]">
             <thead className="bg-ink-50 text-slate-500">
               <tr>
                 {cols.map((c: any) => (
@@ -440,7 +442,7 @@ function MainReports({ period, meta, onErr }: any) {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
           {rep.cash && (
             <div className="px-3 py-2 border-t border-ink-200 text-[11px] text-slate-500 leading-relaxed space-y-1">
               <div>
@@ -545,7 +547,7 @@ function Balances({ period, onErr }: any) {
           {data.opening.rolled_vouchers ? `，已滚动 ${data.opening.rolled_vouchers} 张凭证` : ''}
         </span>
       </div>
-      <table className="w-full text-[12px]">
+      <div className="table-wrap"><table className="tbl min-w-[560px]">
         <thead className="bg-ink-50 text-slate-500">
           <tr>
             <th className="text-left px-3 py-1.5 font-normal">科目</th>
@@ -569,7 +571,7 @@ function Balances({ period, onErr }: any) {
             </tr>
           ))}
         </tbody>
-      </table>
+      </table></div>
     </div>
   )
 }
@@ -689,7 +691,7 @@ function Periods({ meta, reloadMeta, onErr }: any) {
           </div>
         </div>
       )}
-      <table className="w-full text-[12px]">
+      <div className="table-wrap"><table className="tbl min-w-[560px]">
         <thead className="bg-ink-50 text-slate-500">
           <tr>
             <th className="text-left px-3 py-1.5 font-normal">期间</th>
@@ -760,7 +762,7 @@ function Periods({ meta, reloadMeta, onErr }: any) {
                     <div className="text-[11px] text-slate-400">这一期还没有任何变更记录（从建立到现在一直是「未关账、未结转」）</div>
                   )}
                   {history && history.rows.length > 0 && (
-                    <table className="w-full text-[11px]">
+                    <div className="table-wrap"><table className="tbl min-w-[560px]">
                       <thead className="text-slate-400">
                         <tr>
                           <th className="text-left py-0.5 font-normal w-8">#</th>
@@ -795,7 +797,7 @@ function Periods({ meta, reloadMeta, onErr }: any) {
                           </tr>
                         ))}
                       </tbody>
-                    </table>
+                    </table></div>
                   )}
                   {history?.truncated && <div className="text-[11px] text-amber-600 mt-1">记录超过 {history.limit} 条，只显示最近的部分</div>}
                 </td>
@@ -805,7 +807,7 @@ function Periods({ meta, reloadMeta, onErr }: any) {
           ))}
           {rows.length === 0 && <tr><td colSpan={6} className="px-3 py-3 text-center text-slate-400">暂无期间登记</td></tr>}
         </tbody>
-      </table>
+      </table></div>
     </div>
   )
 }
@@ -849,7 +851,7 @@ function Opening({ period, onErr }: any) {
             借 {fmt(data.total_debit)} / 贷 {fmt(data.total_credit)}{data.balanced ? '（平）' : `（差 ${fmt2(data.diff)}）`}
           </span>
         </div>
-        <table className="w-full text-[12px]">
+        <div className="table-wrap"><table className="tbl min-w-[560px]">
           <thead className="bg-ink-50 text-slate-500">
             <tr>
               <th className="text-left px-3 py-1.5 font-normal">科目</th>
@@ -869,7 +871,7 @@ function Opening({ period, onErr }: any) {
               <tr><td colSpan={3} className="px-3 py-3 text-center text-slate-400">该期间未登记期初余额（报表按 0 起算）</td></tr>
             )}
           </tbody>
-        </table>
+        </table></div>
       </div>
 
       <div className="bg-white border border-ink-200 rounded p-3">
@@ -974,7 +976,7 @@ function Annual({ onErr }: any) {
             年结要求<b>全年都做过月度结转</b> —— 漏一个月就做年结，那个月的损益会永久留在 6xxx 上，而账仍然是平的。
           </div>
         </div>
-        <table className="w-full text-[12px]">
+        <div className="table-wrap"><table className="tbl min-w-[560px]">
           <thead className="bg-ink-50 text-slate-500">
             <tr>
               <th className="text-left px-3 py-1.5 font-normal">年度</th>
@@ -1013,7 +1015,7 @@ function Annual({ onErr }: any) {
             ))}
             {rows.length === 0 && <tr><td colSpan={7} className="px-3 py-3 text-center text-slate-400">账上还没有任何年度</td></tr>}
           </tbody>
-        </table>
+        </table></div>
       </div>
 
       {plan && (
@@ -1061,7 +1063,7 @@ function Annual({ onErr }: any) {
           {plan.lines?.length > 0 && (
             <div className="mb-2">
               <div className="text-slate-500 mb-1">将要生成的分录（{plan.carried ? '已年结时的样子' : '预览'}）：</div>
-              <table className="w-full text-[11px] border border-ink-200">
+              <div className="table-wrap"><table className="tbl min-w-[560px] border border-ink-200">
                 <thead className="text-slate-400 bg-ink-50">
                   <tr>
                     <th className="text-left px-2 py-1 font-normal">科目</th>
@@ -1080,7 +1082,7 @@ function Annual({ onErr }: any) {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </table></div>
             </div>
           )}
 
@@ -1184,7 +1186,7 @@ function Operating({ period, onErr }: any) {
 
       <div className="bg-white border border-ink-200 rounded overflow-hidden">
         <div className="px-3 py-2 border-b border-ink-200 text-[12px] font-medium">账实对照（差异<b>不抹平</b>，如实展示）</div>
-        <table className="w-full text-[12px]">
+        <div className="table-wrap"><table className="tbl min-w-[560px]">
           <thead className="bg-ink-50 text-slate-500">
             <tr>
               <th className="text-left px-3 py-1.5 font-normal">项目</th>
@@ -1203,7 +1205,7 @@ function Operating({ period, onErr }: any) {
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
         <div className="px-3 py-2 border-t border-ink-200 text-[11px] text-slate-500 leading-relaxed">{data.note}</div>
       </div>
 

@@ -66,21 +66,23 @@ export default function Accounting() {
   ]
 
   return (
-    <div className="p-4">
-      <div className="flex items-center gap-2 mb-3">
-        <div className="text-[15px] font-medium title-serif">财务中心</div>
-        <div className="text-[11px] text-slate-400">业财一体凭证 · 科目 / 模板 / 过账 / 试算平衡</div>
+    <div className="min-w-0">
+      <div className="suite-page-heading">
+        <div>
+          <h1 className="suite-page-title">财务中心</h1>
+          <p className="suite-page-description">业财一体凭证 · 科目 / 模板 / 过账 / 试算平衡</p>
+        </div>
         {meta.default_tax_rate != null && (
           <span className="text-[11px] text-slate-400 border border-ink-300 rounded px-1.5 py-0.5">
             默认税率 {meta.default_tax_rate}%
           </span>
         )}
       </div>
-      {err && <div className="text-[12px] text-red-500 mb-2">{err}</div>}
-      <div className="flex gap-1.5 mb-3">
+      {err && <div role="alert" className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[13px] text-red-700">{err}</div>}
+      <div className="suite-toolbar mb-4" aria-label="财务中心功能">
         {TABS.map(([k, label]) => (
-          <button key={k} onClick={() => setTab(k)}
-            className={`px-3 py-1.5 rounded border text-[12px] ${tab === k ? 'bg-brand-700 text-white border-brand-700' : 'border-ink-300 text-slate-600 bg-white'}`}>
+          <button key={k} type="button" aria-pressed={tab === k} onClick={() => setTab(k)}
+            className={tab === k ? 'btn-primary' : 'btn-ghost'}>
             {label}
           </button>
         ))}
@@ -147,7 +149,7 @@ function Vouchers({ meta, onErr }: any) {
   return (
     <div>
       <div className="bg-white border border-ink-200 rounded p-3 mb-3">
-        <div className="flex items-center gap-2 mb-2">
+        <div className="suite-toolbar mb-3">
           <Calculator size={14} className="text-brand-700" />
           <div className="text-[12px] font-medium">生成凭证（只能从真实业务单生成，来源唯一）</div>
         </div>
@@ -164,7 +166,7 @@ function Vouchers({ meta, onErr }: any) {
           {plan && <span className="text-[11px] text-slate-500">试算 {fmt(plan.total_debit)}（借）＝ {fmt(plan.total_credit)}（贷），可生成</span>}
         </div>
         {plan && (
-          <table className="w-full mt-2 text-[11px]">
+          <div className="table-wrap"><table className="tbl min-w-[560px] mt-2">
             <thead className="text-slate-400"><tr><th className="text-left">摘要</th><th className="text-left">科目</th><th className="text-right">借</th><th className="text-right">贷</th></tr></thead>
             <tbody>
               {plan.lines.map((l: any, i: number) => (
@@ -176,11 +178,11 @@ function Vouchers({ meta, onErr }: any) {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         )}
       </div>
 
-      <div className="flex items-center gap-2 mb-2">
+      <div className="suite-toolbar mb-3">
         <input className="border border-ink-300 rounded px-2 py-1 text-[12px] w-28" placeholder="期间 2026-10"
           value={period} onChange={(e) => setPeriod(e.target.value)} />
         <select className="border border-ink-300 rounded px-2 py-1 text-[12px] border-ink-300" value={bizType} onChange={(e) => setBizType(e.target.value)}>
@@ -197,7 +199,7 @@ function Vouchers({ meta, onErr }: any) {
         <span className="text-[11px] text-slate-400">共 {total} 张</span>
       </div>
 
-      <table className="w-full text-[12px]">
+      <div className="table-wrap"><table className="tbl min-w-[560px]">
         <thead className="text-slate-400 bg-ink-50">
           <tr>
             <th className="text-left px-2 py-1.5">凭证号</th>
@@ -250,7 +252,7 @@ function Vouchers({ meta, onErr }: any) {
                       {detail.posted_at && ` · 过账于 ${detail.posted_at}`}
                       {detail.void_reason && ` · 作废理由：${detail.void_reason}`}
                     </div>
-                    <table className="w-full text-[11px]">
+                    <div className="table-wrap"><table className="tbl min-w-[560px]">
                       <thead className="text-slate-400">
                         <tr>
                           <th className="text-left">#</th><th className="text-left">摘要</th><th className="text-left">科目</th>
@@ -274,14 +276,14 @@ function Vouchers({ meta, onErr }: any) {
                           <td className="text-right">{fmt(detail.total_credit)}</td>
                         </tr>
                       </tbody>
-                    </table>
+                    </table></div>
                   </td>
                 </tr>
               )}
             </Fragment>
           ))}
         </tbody>
-      </table>
+      </table></div>
       {!rows.length && <div className="text-[12px] text-slate-400 py-6 text-center">没有凭证</div>}
     </div>
   )
@@ -326,7 +328,7 @@ function Trial({ onErr }: any) {
 
   return (
     <div>
-      <div className="flex items-center gap-2 mb-2">
+      <div className="suite-toolbar mb-3">
         <input className="border border-ink-300 rounded px-2 py-1 text-[12px] w-28" placeholder="期间 2026-10" value={period} onChange={(e) => setPeriod(e.target.value)} />
         <input className="border border-ink-300 rounded px-2 py-1 text-[12px] w-32" type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
         <span className="text-[11px] text-slate-400">至</span>
@@ -339,7 +341,7 @@ function Trial({ onErr }: any) {
         )}
         {data && <span className="text-[11px] text-slate-400">已过账凭证 {data.voucher_count} 张</span>}
       </div>
-      <table className="w-full text-[12px]">
+      <div className="table-wrap"><table className="tbl min-w-[560px]">
         <thead className="text-slate-400 bg-ink-50">
           <tr>
             <th className="w-6" />
@@ -385,7 +387,7 @@ function Trial({ onErr }: any) {
                             </span>
                           </span>
                         </div>
-                        <table className="w-full text-[11px] bg-white border border-ink-200">
+                        <div className="table-wrap"><table className="tbl min-w-[560px] bg-white border border-ink-200">
                           <thead className="text-slate-400">
                             <tr>
                               <th className="text-left px-2 py-1 font-normal">凭证号</th>
@@ -418,7 +420,7 @@ function Trial({ onErr }: any) {
                               <tr><td colSpan={7} className="px-2 py-2 text-center text-slate-400">该区间此科目没有已过账分录</td></tr>
                             )}
                           </tbody>
-                        </table>
+                        </table></div>
                       </div>
                     )}
                   </td>
@@ -435,7 +437,7 @@ function Trial({ onErr }: any) {
             </tr>
           )}
         </tbody>
-      </table>
+      </table></div>
       {data && !data.rows.length && <div className="text-[12px] text-slate-400 py-6 text-center">该区间没有已过账凭证（未过账的不计入账）</div>}
       {data && data.rows.length > 0 && (
         <div className="text-[11px] text-slate-400 mt-2">
@@ -472,7 +474,7 @@ function Subjects({ meta, onErr }: any) {
 
   return (
     <div>
-      <div className="flex items-center gap-2 mb-2">
+      <div className="suite-toolbar mb-3">
         <input className="border border-ink-300 rounded px-2 py-1 text-[12px] w-48" placeholder="编码或名称" value={kw} onChange={(e) => setKw(e.target.value)} />
         <button className="px-2 py-1 rounded border border-ink-300 text-[12px] bg-white" onClick={load}><RefreshCw size={12} /></button>
         <button className="px-2 py-1 rounded bg-brand-700 text-white text-[12px] flex items-center gap-1" onClick={() => setOpen(true)}><Plus size={12} />新增科目</button>
@@ -492,7 +494,7 @@ function Subjects({ meta, onErr }: any) {
           <button className="px-2.5 py-1 rounded border border-ink-300 text-[12px] bg-white" onClick={() => setOpen(false)}>取消</button>
         </div>
       )}
-      <table className="w-full text-[12px]">
+      <div className="table-wrap"><table className="tbl min-w-[560px]">
         <thead className="text-slate-400 bg-ink-50">
           <tr>
             <th className="text-left px-2 py-1.5">编码</th><th className="text-left px-2 py-1.5">名称</th>
@@ -519,7 +521,7 @@ function Subjects({ meta, onErr }: any) {
             </tr>
           ))}
         </tbody>
-      </table>
+      </table></div>
     </div>
   )
 }
@@ -548,7 +550,7 @@ function Templates({ meta, onErr }: any) {
             <span className="text-[11px] text-slate-400">{t.code} · 场景 {t.biz_type} · 关联单据 {t.doc_type || '—'}</span>
           </div>
           {t.remark && <div className="text-[11px] text-slate-500 mb-1">{t.remark}</div>}
-          <table className="w-full text-[11px]">
+          <div className="table-wrap"><table className="tbl min-w-[560px]">
             <thead className="text-slate-400">
               <tr>
                 <th className="text-left">#</th><th className="text-left">摘要</th><th className="text-left">方向</th>
@@ -572,7 +574,7 @@ function Templates({ meta, onErr }: any) {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         </div>
       ))}
     </div>

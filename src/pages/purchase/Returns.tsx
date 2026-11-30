@@ -97,6 +97,7 @@ export default function PurchaseReturns() {
         canWrite={false}
         allowDelete={false}
         excelName="采购退货"
+        searchable={false}
         rowActions={(row, reload) => (
           <>
             {row.status === 'draft' && (

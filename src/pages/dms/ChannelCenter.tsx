@@ -62,16 +62,18 @@ export default function ChannelCenter() {
   ]
 
   return (
-    <div className="p-4">
-      <div className="flex items-center gap-2 mb-3">
-        <div className="text-[15px] font-medium title-serif">渠道中心</div>
-        <div className="text-[11px] text-slate-400">协议价 / 返利计提与核销</div>
+    <div className="min-w-0">
+      <div className="suite-page-heading">
+        <div>
+          <h1 className="suite-page-title">渠道中心</h1>
+          <p className="suite-page-description">协议价 / 返利计提与核销</p>
+        </div>
       </div>
-      {err && <div className="text-[12px] text-red-500 mb-2">{err}</div>}
-      <div className="flex gap-1.5 mb-3">
+      {err && <div role="alert" className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[13px] text-red-700">{err}</div>}
+      <div className="suite-toolbar mb-4" aria-label="渠道中心功能">
         {TABS.map(([k, label]) => (
-          <button key={k} onClick={() => setTab(k)}
-            className={`px-3 py-1.5 rounded border text-[12px] ${tab === k ? 'bg-brand-700 text-white border-brand-700' : 'border-ink-300 text-slate-600 bg-white'}`}>
+          <button key={k} type="button" aria-pressed={tab === k} onClick={() => setTab(k)}
+            className={tab === k ? 'btn-primary' : 'btn-ghost'}>
             {label}
           </button>
         ))}
@@ -189,7 +191,7 @@ function Agreements({ meta, dealers, onErr }: any) {
         )}
       </div>
 
-      <div className="flex items-center gap-2 mb-2">
+      <div className="suite-toolbar mb-3">
         <div className="relative">
           <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
           <input className="input h-8 pl-8 w-56" placeholder="编码 / 名称 / 经销商" value={kw} onChange={(e) => setKw(e.target.value)} />
@@ -235,7 +237,7 @@ function Agreements({ meta, dealers, onErr }: any) {
       )}
 
       <div className="bg-white border border-ink-300 rounded-lg overflow-hidden">
-        <table className="w-full text-[12px]">
+        <div className="table-wrap"><table className="tbl min-w-[560px]">
           <thead className="bg-paper text-slate-500">
             <tr>
               <th className="px-3 py-2 text-left font-medium">编码 / 名称</th>
@@ -272,7 +274,7 @@ function Agreements({ meta, dealers, onErr }: any) {
             })}
             {!rows.length && <tr><td colSpan={8} className="px-3 py-10 text-center text-slate-400">暂无协议价</td></tr>}
           </tbody>
-        </table>
+        </table></div>
       </div>
     </div>
   )
@@ -364,7 +366,7 @@ function Rebates({ dealers, onErr }: any) {
       )}
 
       <div className="bg-white border border-ink-300 rounded-lg overflow-hidden">
-        <table className="w-full text-[12px]">
+        <div className="table-wrap"><table className="tbl min-w-[560px]">
           <thead className="bg-paper text-slate-500">
             <tr>
               <th className="px-3 py-2 text-left font-medium">经销商</th>
@@ -400,7 +402,7 @@ function Rebates({ dealers, onErr }: any) {
             ))}
             {!rows.length && <tr><td colSpan={10} className="px-3 py-10 text-center text-slate-400">暂无返利记录</td></tr>}
           </tbody>
-        </table>
+        </table></div>
       </div>
     </div>
   )
@@ -431,7 +433,7 @@ function Settlements({ onErr }: any) {
 
   return (
     <div className="bg-white border border-ink-300 rounded-lg overflow-hidden">
-      <table className="w-full text-[12px]">
+      <div className="table-wrap"><table className="tbl min-w-[560px]">
         <thead className="bg-paper text-slate-500">
           <tr>
             <th className="px-3 py-2 text-left font-medium">核销单号</th>
@@ -468,7 +470,7 @@ function Settlements({ onErr }: any) {
                     <div className="text-[11px] text-slate-500 mb-1">
                       {detail.unoffset_reason || '全部返利已冲减应收'}
                     </div>
-                    <table className="w-full text-[11px]">
+                    <div className="table-wrap"><table className="tbl min-w-[560px]">
                       <thead className="text-slate-400">
                         <tr>
                           <th className="text-left font-normal">返利单</th>
@@ -487,7 +489,7 @@ function Settlements({ onErr }: any) {
                           </tr>
                         ))}
                       </tbody>
-                    </table>
+                    </table></div>
                   </td>
                 </tr>
               )}
@@ -495,7 +497,7 @@ function Settlements({ onErr }: any) {
           ))}
           {!rows.length && <tr><td colSpan={7} className="px-3 py-10 text-center text-slate-400">暂无核销单</td></tr>}
         </tbody>
-      </table>
+      </table></div>
     </div>
   )
 }

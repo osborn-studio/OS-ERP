@@ -20,11 +20,9 @@
 
 import DataPage, { FieldDef } from '../../components/DataPage'
 import { Status, fmtInt, fmtMoney, toast } from '../../components/ui'
-import { useOpts } from '../../hooks/opts'
 import api from '../../api/client'
 
 export default function Receipts() {
-  const o = useOpts()
   const fields: FieldDef[] = [
     { key: 'doc_no', label: '收货单号', width: 150 },
     { key: 'order_no', label: '采购订单', width: 150 },
@@ -64,7 +62,6 @@ export default function Receipts() {
       canWrite={false}
       allowDelete={false}
       excelName="收货单"
-      filters={[{ key: 'supplier_id', type: 'select', label: '全部供应商', options: o.suppliers }]}
       rowActions={(row, reload) =>
         row.status === 'inspected' ? (
           <button className="link text-[12px]" onClick={() => close(row, reload)}>

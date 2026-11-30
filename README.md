@@ -8,6 +8,14 @@ Goal: single-enterprise deployment with dependable purchasing, inventory, sales,
 
 当前开发步骤和测试命令见 [开发与验证](docs/implementation/development.md)，运行模式决定见 [ADR-0001](docs/implementation/ADR-0001-runtime-isolation.md)。下方保留的是上游历史说明；旧安装器并未获得 OS ERP 生产验收。
 
+## 当前界面开发预览：0.3.0-alpha.1
+
+本轮从 `0.2.0-alpha.1` 更新为 `0.3.0-alpha.1`，以已落地的天意 HR、伴圆 CRM 为参照，统一蓝白灰主题、总部 81 条页面路径的应用框架、功能查找、工作范围、页头、表格、表单与操作反馈。门店 POS 和商城保留专用流程。详见 [统一界面与操作指引](docs/本地交付/08_统一界面与操作指引.md)、[体验规范](docs/design/suite-experience.md) 和 [覆盖地图](docs/design/suite-experience-coverage.md)。
+
+关键词查询只在后端支持的列表提供。审计日志、OMS 同步日志、采购退货、销售发货和销售退货不显示关键词框；采购到货保留按单号或供应商名称查找，移除原有未生效的供应商下拉筛选。界面统一不改变原有业务判据、权限或连接器能力。
+
+当前为功能分支上的开发预览，通过 PR 审阅和适用检查后再决定合入；不会自动合并、发布 Release 或部署。已执行与待执行的验证须分别记录，界面预览不等于完整业务验收。
+
 ---
 
 # 伴圆AI原生ERP系统
@@ -60,6 +68,7 @@ node scripts/local-manage.mjs start
 | 演示手册 | [演示手册](docs/本地交付/03_演示手册.md) | `/docs/demo-flow.html` |
 | 开发与MCP | [开发与MCP接手](docs/本地交付/04_开发与MCP接手.md) | `/docs/dev.html` |
 | 依赖安全说明 | [依赖安全说明](docs/本地交付/06_依赖安全说明.md) | `/docs/security.html` |
+| 统一界面与操作 | [统一界面与操作指引](docs/本地交付/08_统一界面与操作指引.md) | `/docs/suite.html` |
 
 发行包还包含 `手册` 文件夹，可以不启动系统直接双击 HTML 阅读。历史文档保留在 docs 中；安装及当前演示口径以本表中的手册为准。
 

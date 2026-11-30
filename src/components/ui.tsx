@@ -80,12 +80,12 @@ export function Card({ children, className = '', pad = true }: { children: React
 
 export function SectionTitle({ title, desc, right }: { title: string; desc?: string; right?: ReactNode }) {
   return (
-    <div className="flex items-end justify-between mb-3 gap-3 flex-wrap">
+    <div className="suite-section-heading flex items-start justify-between mb-4 gap-3 flex-wrap">
       <div>
-        <h2 className="text-[15px] font-medium text-slate-800">{title}</h2>
-        {desc && <p className="text-[12px] text-slate-400 mt-0.5">{desc}</p>}
+        <h2 className="suite-section-title text-base font-semibold text-slate-800">{title}</h2>
+        {desc && <p className="suite-section-description text-[13px] text-slate-500 mt-1 leading-relaxed">{desc}</p>}
       </div>
-      {right}
+      {right && <div className="suite-section-actions flex items-center gap-2 flex-wrap">{right}</div>}
     </div>
   )
 }
@@ -141,12 +141,12 @@ export function Table({
   onRowClick?: (row: any) => void
 }) {
   return (
-    <div className="table-wrap">
-      <table className="tbl">
+    <div className="suite-table-wrap table-wrap" role="region" aria-label="业务数据表格" tabIndex={0}>
+      <table className="tbl" aria-busy={!!loading}>
         <thead>
           <tr>
             {columns.map((c) => (
-              <th key={c.key} style={{ width: c.width }} className={c.align === 'right' ? 'text-right' : c.align === 'center' ? 'text-center' : ''}>
+              <th key={c.key} scope="col" style={{ width: c.width, minWidth: c.width }} className={c.align === 'right' ? 'text-right' : c.align === 'center' ? 'text-center' : ''}>
                 {c.title}
               </th>
             ))}
@@ -155,19 +155,29 @@ export function Table({
         <tbody>
           {loading ? (
             <tr>
-              <td colSpan={columns.length} className="text-center py-10 text-slate-400">
-                加载中…
+              <td colSpan={Math.max(columns.length, 1)} className="text-center py-10 text-slate-500">
+                <div role="status" className="suite-table-loading">正在加载数据…</div>
               </td>
             </tr>
           ) : data.length === 0 ? (
             <tr>
-              <td colSpan={columns.length} className="text-center py-10 text-slate-400">
-                {empty}
+              <td colSpan={Math.max(columns.length, 1)} className="text-center py-10 text-slate-500">
+                <div role="status" className="suite-table-empty">{empty}</div>
               </td>
             </tr>
           ) : (
             data.map((row, i) => (
-              <tr key={rowKey(row, i)} className={onRowClick ? 'cursor-pointer' : ''} onClick={onRowClick ? () => onRowClick(row) : undefined}>
+              <tr
+                key={rowKey(row, i)}
+                className={onRowClick ? 'cursor-pointer' : ''}
+                tabIndex={onRowClick ? 0 : undefined}
+                onClick={onRowClick ? () => onRowClick(row) : undefined}
+                onKeyDown={onRowClick ? (event) => {
+                  if (event.target !== event.currentTarget || !['Enter', ' '].includes(event.key)) return
+                  event.preventDefault()
+                  onRowClick(row)
+                } : undefined}
+              >
                 {columns.map((c) => (
                   <td key={c.key} className={c.align === 'right' ? 'text-right tabular-nums' : c.align === 'center' ? 'text-center' : ''}>
                     {c.render ? c.render(row, i) : (row[c.key] ?? '-')}
@@ -183,24 +193,56 @@ export function Table({
 }
 
 export function Pagination({ page, pageSize, total, onChange }: { page: number; pageSize: number; total: number; onChange: (p: number) => void }) {
-  const pages = Math.max(Math.ceil(total / pageSize), 1)
-  if (total === 0) return null
+  const pages = Math.max(Math.ceil(Math.max(total, 0) / Math.max(pageSize, 1)), 1)
+  const currentPage = Math.min(pages, Math.max(1, Math.trunc(page) || 1))
+  // Include first/last pages and a small local window, with at most five numbered buttons.
+  const numberedPages = pages <= 5
+    ? Array.from({ length: pages }, (_, index) => index + 1)
+    : currentPage <= 3
+      ? [1, 2, 3, 4, pages]
+      : currentPage >= pages - 2
+        ? [1, pages - 3, pages - 2, pages - 1, pages]
+        : [1, currentPage - 1, currentPage, currentPage + 1, pages]
+  const items: (number | string)[] = []
+  for (const number of numberedPages) {
+    const previous = items[items.length - 1]
+    if (typeof previous === 'number' && number - previous > 1) items.push(`gap-${previous}`)
+    items.push(number)
+  }
+  const goTo = (target: number) => onChange(Math.min(pages, Math.max(1, target)))
   return (
-    <div className="flex items-center justify-between px-1 pt-3 text-[13px] text-slate-500">
-      <span>
-        共 {fmtInt(total)} 条 · 第 {page}/{pages} 页
+    <div className="suite-pagination flex items-center justify-between px-1 pt-3 gap-3 flex-wrap text-[13px] text-slate-500">
+      <span role="status" aria-live="polite">
+        共 {fmtInt(total)} 条 · 每页 {pageSize} 条 · 第 {currentPage}/{pages} 页
       </span>
-      <div className="flex gap-1.5">
-        <button className="btn-ghost btn-sm" disabled={page <= 1} onClick={() => onChange(page - 1)}>
+      <nav className="flex gap-1 flex-wrap items-center max-w-full" aria-label="列表分页">
+        <button type="button" className="btn-ghost btn-sm" disabled={currentPage <= 1 || total === 0} onClick={() => goTo(currentPage - 1)}>
           上一页
         </button>
-        <button className="btn-ghost btn-sm" disabled={page >= pages} onClick={() => onChange(page + 1)}>
+        {items.map((item) => typeof item === 'number' ? (
+          <button
+            key={item}
+            type="button"
+            aria-label={`第 ${item} 页`}
+            aria-current={item === currentPage ? 'page' : undefined}
+            className={`${item === currentPage ? 'btn-primary' : 'btn-ghost'} btn-sm min-w-8 px-2`}
+            disabled={total === 0}
+            onClick={() => goTo(item)}
+          >
+            {item}
+          </button>
+        ) : <span key={item} className="px-1" aria-hidden="true">…</span>)}
+        <button type="button" className="btn-ghost btn-sm" disabled={currentPage >= pages || total === 0} onClick={() => goTo(currentPage + 1)}>
           下一页
         </button>
-      </div>
+      </nav>
     </div>
   )
 }
+
+let modalSequence = 0
+const modalStack: HTMLElement[] = []
+let overflowBeforeModal = ''
 
 export function Modal({
   open,
@@ -217,18 +259,88 @@ export function Modal({
   footer?: ReactNode
   width?: number
 }) {
+  const dialogRef = useRef<HTMLDivElement>(null)
+  const closeRef = useRef(onClose)
+  closeRef.current = onClose
+  const [titleId] = useState(() => `suite-modal-title-${++modalSequence}`)
+
+  useEffect(() => {
+    if (!open || !dialogRef.current) return
+    const dialog = dialogRef.current
+    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    if (modalStack.length === 0) {
+      overflowBeforeModal = document.body.style.overflow
+      document.body.style.overflow = 'hidden'
+    }
+    modalStack.push(dialog)
+    const isTopModal = () => modalStack[modalStack.length - 1] === dialog
+    const focusable = () => Array.from(dialog.querySelectorAll<HTMLElement>(
+      'button:not([disabled]), a[href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+    )).filter((element) => !element.hidden && element.getAttribute('aria-hidden') !== 'true' && element.getClientRects().length > 0)
+    const firstField = dialog.querySelector<HTMLElement>('input:not([disabled]):not([readonly]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled])')
+    ;(firstField || focusable()[0] || dialog).focus()
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!isTopModal()) return
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        event.stopPropagation()
+        closeRef.current()
+        return
+      }
+      if (event.key !== 'Tab') return
+      const controls = focusable()
+      const first = controls[0]
+      const last = controls[controls.length - 1]
+      if (!first) {
+        event.preventDefault()
+        dialog.focus()
+      } else if (event.shiftKey && (document.activeElement === first || document.activeElement === dialog)) {
+        event.preventDefault()
+        last.focus()
+      } else if (!event.shiftKey && (document.activeElement === last || !dialog.contains(document.activeElement))) {
+        event.preventDefault()
+        first.focus()
+      }
+    }
+    const onFocusIn = (event: FocusEvent) => {
+      if (isTopModal() && event.target instanceof Node && !dialog.contains(event.target)) {
+        ;(focusable()[0] || dialog).focus()
+      }
+    }
+    document.addEventListener('keydown', onKeyDown, true)
+    document.addEventListener('focusin', onFocusIn)
+    return () => {
+      const wasTopModal = isTopModal()
+      document.removeEventListener('keydown', onKeyDown, true)
+      document.removeEventListener('focusin', onFocusIn)
+      const index = modalStack.indexOf(dialog)
+      if (index !== -1) modalStack.splice(index, 1)
+      if (modalStack.length === 0) document.body.style.overflow = overflowBeforeModal
+      if (wasTopModal && previousFocus && document.contains(previousFocus)) previousFocus.focus()
+    }
+  }, [open])
+
   if (!open) return null
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center bg-slate-900/40 p-6 overflow-y-auto" onClick={onClose}>
-      <div className="bg-white rounded-lg shadow-xl w-full my-6" style={{ maxWidth: width }} onClick={(e) => e.stopPropagation()}>
-        <div className="flex items-center justify-between px-4 h-12 border-b border-slate-200">
-          <h3 className="text-[14px] font-medium text-slate-800">{title}</h3>
-          <button className="text-slate-400 hover:text-slate-600 text-xl leading-none" onClick={onClose}>
+    <div className="suite-modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-3 sm:p-6" onClick={(event) => { if (event.target === event.currentTarget) closeRef.current() }}>
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        tabIndex={-1}
+        className="suite-modal-dialog bg-white rounded-lg shadow-xl w-full flex flex-col outline-none"
+        style={{ maxWidth: width, maxHeight: 'calc(100dvh - 32px)' }}
+      >
+        <div className="suite-modal-header flex items-center justify-between gap-3 px-4 py-3 border-b border-slate-200 shrink-0">
+          <h3 id={titleId} className="suite-modal-title text-base font-semibold text-slate-800">{title}</h3>
+          <button type="button" aria-label="关闭弹窗" className="suite-modal-close text-slate-500 hover:text-slate-800 text-xl leading-none" onClick={onClose}>
             ×
           </button>
         </div>
-        <div className="p-4 max-h-[70vh] overflow-y-auto">{children}</div>
-        {footer && <div className="px-4 py-3 border-t border-slate-200 flex justify-end gap-2">{footer}</div>}
+        <div className="suite-modal-body p-4 overflow-y-auto min-h-0">{children}</div>
+        {footer && <div className="suite-modal-footer px-4 py-3 border-t border-slate-200 flex justify-end gap-2 flex-wrap shrink-0">{footer}</div>}
       </div>
     </div>
   )
@@ -238,34 +350,61 @@ export function Field({
   label,
   children,
   hint,
+  error,
+  errorId,
   required,
   span
 }: {
   label: string
   children: ReactNode
   hint?: string
+  error?: string
+  errorId?: string
   required?: boolean
   span?: 1 | 2 | 3
 }) {
   return (
-    <label className={`form-row ${span === 2 ? 'col-span-2' : span === 3 ? 'col-span-3' : ''}`}>
+    <label className={`suite-field form-row ${span === 2 ? 'col-span-2' : span === 3 ? 'col-span-3' : ''}`}>
       <span className="label">
         {label} {required && <span className="text-red-500">*</span>}
       </span>
       {children}
-      {hint && <span className="text-[11px] text-slate-400 mt-1">{hint}</span>}
+      {hint && <span className="suite-field-hint text-[12px] text-slate-500 mt-1 leading-relaxed">{hint}</span>}
+      {error && <span id={errorId} className="suite-field-error text-[12px] text-red-600 mt-1" role="alert">{error}</span>}
     </label>
   )
 }
 
 export function Tabs({ tabs, value, onChange }: { tabs: { key: string; label: string; count?: number }[]; value: string; onChange: (k: string) => void }) {
+  const buttons = useRef<(HTMLButtonElement | null)[]>([])
+  const selectedIndex = Math.max(0, tabs.findIndex((tab) => tab.key === value))
   return (
-    <div className="flex border-b border-slate-200 mb-3 overflow-x-auto">
-      {tabs.map((t) => (
-        <div key={t.key} className={`tab ${value === t.key ? 'tab-active' : ''}`} onClick={() => onChange(t.key)}>
+    <div role="tablist" aria-label="内容选项" className="suite-tabs flex border-b border-slate-200 mb-3 overflow-x-auto">
+      {tabs.map((t, index) => (
+        <button
+          key={t.key}
+          ref={(element) => { buttons.current[index] = element }}
+          type="button"
+          role="tab"
+          aria-selected={value === t.key}
+          tabIndex={index === selectedIndex ? 0 : -1}
+          className={`tab ${value === t.key ? 'tab-active' : ''}`}
+          onClick={() => onChange(t.key)}
+          onKeyDown={(event) => {
+            let next = index
+            if (event.key === 'ArrowRight') next = (index + 1) % tabs.length
+            else if (event.key === 'ArrowLeft') next = (index - 1 + tabs.length) % tabs.length
+            else if (event.key === 'Home') next = 0
+            else if (event.key === 'End') next = tabs.length - 1
+            else return
+            event.preventDefault()
+            onChange(tabs[next].key)
+            buttons.current[next]?.focus()
+          }}
+        >
           {t.label}
           {t.count !== undefined && <span className="ml-1.5 text-slate-400">{t.count}</span>}
-        </div>
+        </button>
       ))}
     </div>
   )
@@ -273,7 +412,7 @@ export function Tabs({ tabs, value, onChange }: { tabs: { key: string; label: st
 
 export function Empty({ text = '暂无数据', action }: { text?: string; action?: ReactNode }) {
   return (
-    <div className="flex flex-col items-center justify-center py-14 text-slate-400 gap-3">
+    <div role="status" className="flex flex-col items-center justify-center py-14 text-slate-500 gap-3">
       <div className="w-12 h-12 rounded-full bg-slate-100 flex items-center justify-center text-slate-300 text-xl">∅</div>
       <span className="text-[13px]">{text}</span>
       {action}
@@ -289,14 +428,21 @@ export function toast(msg: string, type: 'success' | 'error' | 'info' = 'success
 
 export function ToastHost() {
   const [list, setList] = useState<{ id: number; msg: string; type: string }[]>([])
+  const timers = useRef<Set<number>>(new Set())
   useEffect(() => {
     toastFn = (msg, type = 'success') => {
       const id = Date.now() + Math.random()
       setList((l) => [...l, { id, msg, type }])
-      setTimeout(() => setList((l) => l.filter((x) => x.id !== id)), 2600)
+      const timer = window.setTimeout(() => {
+        setList((l) => l.filter((x) => x.id !== id))
+        timers.current.delete(timer)
+      }, type === 'error' ? 6000 : 4000)
+      timers.current.add(timer)
     }
     return () => {
       toastFn = null
+      timers.current.forEach((timer) => window.clearTimeout(timer))
+      timers.current.clear()
     }
   }, [])
   const cls: Record<string, string> = {
@@ -307,7 +453,7 @@ export function ToastHost() {
   return (
     <div className="fixed top-4 left-1/2 -translate-x-1/2 z-[100] flex flex-col gap-2 items-center pointer-events-none">
       {list.map((t) => (
-        <div key={t.id} className={`px-4 py-2 rounded-md text-[13px] shadow-lg ${cls[t.type] || cls.success}`}>
+        <div key={t.id} role={t.type === 'error' ? 'alert' : 'status'} aria-atomic="true" className={`suite-toast px-4 py-2 rounded-md text-[13px] shadow-lg ${cls[t.type] || cls.success}`}>
           {t.msg}
         </div>
       ))}

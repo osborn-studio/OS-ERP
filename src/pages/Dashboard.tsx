@@ -20,7 +20,7 @@
 
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Sparkles, PlayCircle, BookOpen, RefreshCw } from 'lucide-react'
+import { Sparkles, PlayCircle, BookOpen, RefreshCw, ArrowUpRight } from 'lucide-react'
 import {
   ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid,
   PieChart, Pie, Cell, BarChart, Bar
@@ -30,14 +30,18 @@ import { useAuth } from '../store/auth'
 import { useRuntimeCapabilities } from '../store/runtime-capabilities'
 import { hasDealer } from '../constants/capabilities'
 import { selectCacheStamp } from '../utils/cache-stamp'
+import { workspaceNavigationForRole } from '../components/Layout'
 
 const PIE_COLORS = ['#2568a6', '#1d9e75', '#7f77dd', '#d85a30', '#ba7517', '#d4537e', '#5f5e5a']
 
 export default function Dashboard() {
   // 经销商只有美妆 / 服装有；连锁餐饮看这一块等于看一个永远为空的榜单
-  const { industry } = useAuth()
-  const { isDemo } = useRuntimeCapabilities()
+  const { industry, user } = useAuth()
+  const { isDemo, enabled } = useRuntimeCapabilities()
   const showDealer = hasDealer(industry)
+  const shortcutPaths = ['/purchase/workbench', '/sales/orders', '/inventory/stocks', '/finance/receivables', '/master/products', '/system/approval']
+  const shortcuts = workspaceNavigationForRole(user?.role || 'viewer', industry, enabled)
+    .filter((entry) => shortcutPaths.includes(entry.path)).sort((a, b) => shortcutPaths.indexOf(a.path) - shortcutPaths.indexOf(b.path))
   const { data: s, stamp: sStamp, reload: reloadSummary, loading: sLoading, error: sErr, errorStatus: sStatus } = useFetch<any>('/dashboard/summary')
   const { data: trend, stamp: trendStamp, reload: reloadTrend, loading: trendLoading, error: trendErr } = useFetch<any[]>('/dashboard/trend', { days: 30 })
   const { data: channel, reload: reloadChannel } = useFetch<any>('/dashboard/channel', { days: 90 })
@@ -63,7 +67,14 @@ export default function Dashboard() {
     (todos?.omsPending?.length || 0)
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-5">
+      <div className="suite-page-heading">
+        <div><p className="text-xs font-medium text-brand-600 mb-2">业务总览</p><h1 className="suite-page-title">经营看板</h1><p className="suite-page-description">查看经营指标与待办，从常用入口开始今天的工作。</p></div>
+        <a href="/docs/suite.html" className="btn-ghost" target="_blank" rel="noreferrer"><BookOpen size={15} />操作指引</a>
+      </div>
+      {shortcuts.length > 0 && <nav className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3" aria-label="常用业务入口">
+        {shortcuts.map((entry) => <Link key={entry.path} to={entry.path} className="card px-4 py-3 flex items-center justify-between gap-2 text-[13px] font-medium text-brand-800 hover:border-brand-300 hover:bg-brand-50/40"><span>{entry.title}</span><ArrowUpRight size={15} className="text-brand-500 shrink-0" /></Link>)}
+      </nav>}
       {/* 演示环境声明：放在**第一屏最上面**，因为演示时客户第一个问题往往是
           "这是真实数据吗"。含糊其辞比不写更糟 —— 一旦被追问出一张真实单号，信任就没了。 */}
       {isDemo && <DemoBanner industry={industry} />}
@@ -347,7 +358,7 @@ function DemoBanner({ industry }: { industry?: string | null }) {
     <div className="relative overflow-hidden rounded-xl border border-brand-200 bg-gradient-to-r from-brand-50 via-white to-tech-50 px-4 py-3">
       <div
         className="absolute inset-y-0 left-0 w-1.5"
-        style={{ background: 'linear-gradient(180deg,#185fa5 0%,#06b6d4 100%)' }}
+        style={{ background: 'var(--gml-green)' }}
       />
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 pl-2">
         <span className="inline-flex items-center gap-1 rounded-md bg-brand-600 text-white text-[11px] px-2 py-0.5">
@@ -359,7 +370,7 @@ function DemoBanner({ industry }: { industry?: string | null }) {
         <span className="text-[12px] text-ink-600">
           当前行业：<b>{industry === 'food' ? '连锁餐饮版' : industry === 'apparel' ? '服装版（开发中）' : '美妆连锁版'}</b>
         </span>
-        <span className="text-[12px] text-ink-500">可以放心点、放心改；演示数据可通过 <code className="px-1 bg-white/70 rounded border border-ink-200 text-[11px]">npm run reseed</code> 重建。</span>
+        <span className="text-[12px] text-ink-600">仅用于体验业务流程，操作不会影响真实业务。</span>
       </div>
     </div>
   )

@@ -36,28 +36,13 @@ export default function AiLogs() {
   return (
     <DataPage
       title="操作审计日志"
-      desc="所有单据操作与主数据变更留痕，可按模块与动作追溯"
+      desc="查看单据操作、主数据变更及关联对象的审计记录"
       path="/auth/audit-logs"
       fields={fields}
       canWrite={false}
       allowDelete={false}
       excelName="审计日志"
-      filters={[
-        {
-          key: 'module',
-          type: 'select',
-          label: '全部模块',
-          options: [
-            { value: 'auth', label: '认证' },
-            { value: 'master', label: '主数据' },
-            { value: 'purchase', label: '采购' },
-            { value: 'sales', label: '销售' },
-            { value: 'inventory', label: '存货' },
-            { value: 'dealer', label: '经销商' },
-            { value: 'oms', label: '线上 OMS' }
-          ]
-        }
-      ]}
+      searchable={false}
     />
   )
 }

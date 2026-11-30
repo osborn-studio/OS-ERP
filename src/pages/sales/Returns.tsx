@@ -89,6 +89,7 @@ export default function SalesReturns() {
         canWrite={false}
         allowDelete={false}
         excelName="销售退货"
+        searchable={false}
         rowActions={(row, reload) =>
           row.status === 'confirmed' ? (
             <button className="link text-[12px]" onClick={() => complete(row, reload)}>
@@ -96,7 +97,6 @@ export default function SalesReturns() {
             </button>
           ) : null
         }
-        filters={[{ key: 'channel', type: 'select', label: '全部渠道', options: salesChannels }]}
         extraToolbar={
           <button
             className="btn-primary btn-sm"

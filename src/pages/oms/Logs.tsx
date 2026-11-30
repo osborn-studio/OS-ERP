@@ -27,7 +27,7 @@ export default function OmsLogs() {
   const fields: FieldDef[] = [
     { key: 'created_at', label: '时间', width: 165 },
     { key: 'platform_name', label: '平台', width: 110 },
-    { key: 'sync_type', label: '同步类型', width: 100, render: (r) => ({ order: '订单同步', stock: '库存推送', refund: '退款同步', ship: '发货回传' }[r.sync_type as string] || r.sync_type) },
+    { key: 'sync_type', label: '同步类型', width: 100, render: (r) => ({ order: '订单同步', stock: '库存推送', refund: '退款同步', shipment: '发货回传' }[r.sync_type as string] || r.sync_type) },
     { key: 'direction', label: '方向', width: 80, render: (r) => (r.direction === 'in' ? '平台 → 系统' : '系统 → 平台') },
     { key: 'total_count', label: '总数', width: 70, align: 'right', render: (r) => fmtInt(r.total_count) },
     { key: 'success_count', label: '成功', width: 70, align: 'right', render: (r) => fmtInt(r.success_count) },
@@ -51,15 +51,18 @@ export default function OmsLogs() {
       canWrite={false}
       allowDelete={false}
       excelName="OMS同步日志"
+      searchable={false}
       filters={[
         { key: 'platform_id', type: 'select', label: '全部平台', options: o.platforms },
         {
-          key: 'status',
+          key: 'sync_type',
           type: 'select',
-          label: '全部结果',
+          label: '全部同步类型',
           options: [
-            { value: 'success', label: '成功' },
-            { value: 'fail', label: '失败' }
+            { value: 'order', label: '订单同步' },
+            { value: 'stock', label: '库存推送' },
+            { value: 'refund', label: '退款同步' },
+            { value: 'shipment', label: '发货回传' }
           ]
         }
       ]}
