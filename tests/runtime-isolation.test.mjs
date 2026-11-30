@@ -225,9 +225,14 @@ test('test database supports seed and reset while retaining its classification',
   success(run(dir, `
     const {initSchema,getDb}=await import('./server/db/index.js');initSchema();
     const {seedAll,resetDatabase}=await import('./server/db/seed.js');seedAll();
-    if(getDb().prepare('SELECT count(*) AS n FROM users').get().n===0) throw Error('seed failed');
+    const db=getDb();
+    if(db.prepare('SELECT count(*) AS n FROM users').get().n===0) throw Error('seed failed');
+    const supplier=db.prepare('SELECT id FROM suppliers ORDER BY id LIMIT 1').get();
+    const warehouse=db.prepare('SELECT id FROM warehouses ORDER BY id LIMIT 1').get();
+    db.prepare('INSERT INTO purchase_reconciliations (doc_no,supplier_id,warehouse_id,period_start,period_end,status,totals_json,lines_json) VALUES (?,?,?,?,?,?,?,?)').run('QA-REBUILD',supplier.id,warehouse.id,'2026-01-01','2026-01-01','draft','{}','[]');
     resetDatabase();initSchema();
-    if(getDb().prepare('SELECT mode FROM os_egp_runtime').get().mode!=='test') throw Error('classification lost');
+    if(db.prepare('SELECT mode FROM os_egp_runtime').get().mode!=='test') throw Error('classification lost');
+    if(db.prepare('SELECT count(*) AS n FROM purchase_reconciliations').get().n!==0) throw Error('purchase reconciliation survived reset');
   `, 'test'))
   rejection(run(dir, prodBoot), 'DATABASE_MODE_MISMATCH')
 })

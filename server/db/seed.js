@@ -295,6 +295,8 @@ export const TABLES = [
   // 顺序：先子后父（handlings → inspections → request_items → requests）；
   // 处理单若产生过采购退货（PRT），由下面的 purchase_returns 一并清理，不重复登记。
   'qc_defect_handlings', 'qc_inspections', 'qc_request_items', 'qc_requests',
+  // 对账快照引用供应商和仓库，并记录上一代的收退货来源。
+  'purchase_reconciliations',
   'purchase_return_items', 'purchase_returns', 'purchase_receipt_items', 'purchase_receipts',
   'purchase_order_items', 'purchase_orders', 'product_skus', 'products', 'categories', 'brands',
   'warehouses', 'stores', 'suppliers', 'dealers',

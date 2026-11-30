@@ -206,6 +206,20 @@ test('both demo account sets use the common initial password, with dealer access
         const { data } = await response.json()
         assert.equal(data.user.role, user.role)
         assert.equal(data.user.industry, code)
+        if (user.role === 'store') {
+          const headers = { authorization: `Bearer ${data.token}` }
+          const [context, stocks] = await Promise.all([
+            request('/api/pos/context', 'GET', undefined, headers),
+            request('/api/pos/stocks', 'GET', undefined, headers)
+          ])
+          assert.equal(context.status, 200)
+          const { store, warehouse } = (await context.json()).data
+          assert.equal(store.id, data.user.store_id, `${code}/${user.username} keeps its store binding`)
+          assert.equal(warehouse?.store_id, store.id, `${code}/${user.username} sees its own store warehouse`)
+          assert.equal(stocks.status, 200)
+          const stocked = (await stocks.json()).data
+          assert.ok(stocked.some(row => row.qty_available > 0), `${code}/${user.username} has sellable stock`)
+        }
       }
 
       const oldPassword = await request('/api/auth/login', 'POST', { username: 'purchase', password: '123456', industry: code })
