@@ -31,44 +31,52 @@ $$;
 
 REVOKE ALL PRIVILEGES ON FUNCTION erp_checkpoint_check_generation() FROM PUBLIC;
 
+-- generation uses canonical decimal text to stay exact across REST JSON clients.
+CREATE TABLE IF NOT EXISTS erp_checkpoint_cosmetic (
+  id smallint PRIMARY KEY CHECK (id = 1),
+  account_set text NOT NULL CHECK (account_set = 'cosmetic'),
+  generation text NOT NULL CHECK (generation ~ '^[1-9][0-9]{0,18}$' AND generation::numeric <= 9223372036854775807),
+  digest text NOT NULL CHECK (digest ~ '^[0-9a-f]{64}$'),
+  payload text NOT NULL CHECK (octet_length(payload) BETWEEN 4 AND 16777216 AND mod(octet_length(payload), 4) = 0)
+);
+
+CREATE TABLE IF NOT EXISTS erp_checkpoint_food (
+  id smallint PRIMARY KEY CHECK (id = 1),
+  account_set text NOT NULL CHECK (account_set = 'food'),
+  generation text NOT NULL CHECK (generation ~ '^[1-9][0-9]{0,18}$' AND generation::numeric <= 9223372036854775807),
+  digest text NOT NULL CHECK (digest ~ '^[0-9a-f]{64}$'),
+  payload text NOT NULL CHECK (octet_length(payload) BETWEEN 4 AND 16777216 AND mod(octet_length(payload), 4) = 0)
+);
+
+CREATE TABLE IF NOT EXISTS erp_checkpoint_apparel (
+  id smallint PRIMARY KEY CHECK (id = 1),
+  account_set text NOT NULL CHECK (account_set = 'apparel'),
+  generation text NOT NULL CHECK (generation ~ '^[1-9][0-9]{0,18}$' AND generation::numeric <= 9223372036854775807),
+  digest text NOT NULL CHECK (digest ~ '^[0-9a-f]{64}$'),
+  payload text NOT NULL CHECK (octet_length(payload) BETWEEN 4 AND 16777216 AND mod(octet_length(payload), 4) = 0)
+);
+
+REVOKE ALL PRIVILEGES ON TABLE erp_checkpoint_cosmetic, erp_checkpoint_food, erp_checkpoint_apparel FROM PUBLIC;
+
 DO $$
-DECLARE
-  target_schema name := current_schema();
-  account_code text;
-  account_table name;
-  api_role name;
 BEGIN
-  FOR api_role IN SELECT rolname FROM pg_catalog.pg_roles WHERE rolname IN ('anon', 'authenticated')
-  LOOP
-    EXECUTE format('REVOKE ALL PRIVILEGES ON TABLE %I.erp_cloud_full_config FROM %I', target_schema, api_role);
-    EXECUTE format('REVOKE ALL PRIVILEGES ON FUNCTION %I.erp_checkpoint_check_generation() FROM %I', target_schema, api_role);
-  END LOOP;
-  FOREACH account_code IN ARRAY ARRAY['cosmetic', 'food', 'apparel']
-  LOOP
-    account_table := 'erp_checkpoint_' || account_code;
-    -- generation uses canonical decimal text to stay exact across REST JSON clients.
-    EXECUTE format($ddl$
-      CREATE TABLE IF NOT EXISTS %I.%I (
-        id smallint PRIMARY KEY CHECK (id = 1),
-        account_set text NOT NULL CHECK (account_set = %L),
-        generation text NOT NULL CHECK (generation ~ '^[1-9][0-9]{0,18}$' AND generation::numeric <= 9223372036854775807),
-        digest text NOT NULL CHECK (digest ~ '^[0-9a-f]{64}$'),
-        payload text NOT NULL CHECK (octet_length(payload) BETWEEN 4 AND 16777216 AND octet_length(payload) %% 4 = 0)
-      )
-    $ddl$, target_schema, account_table, account_code);
-    EXECUTE format('REVOKE ALL PRIVILEGES ON TABLE %I.%I FROM PUBLIC', target_schema, account_table);
-    EXECUTE format(
-      'CREATE OR REPLACE TRIGGER erp_checkpoint_generation BEFORE INSERT OR UPDATE ON %I.%I
-       FOR EACH ROW EXECUTE FUNCTION %I.erp_checkpoint_check_generation()',
-      target_schema, account_table, target_schema
-    );
-    FOR api_role IN SELECT rolname FROM pg_catalog.pg_roles WHERE rolname IN ('anon', 'authenticated')
-    LOOP
-      EXECUTE format('REVOKE ALL PRIVILEGES ON TABLE %I.%I FROM %I', target_schema, account_table, api_role);
-    END LOOP;
-  END LOOP;
+  IF EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'anon') THEN
+    REVOKE ALL PRIVILEGES ON TABLE erp_cloud_full_config, erp_checkpoint_cosmetic, erp_checkpoint_food, erp_checkpoint_apparel FROM anon;
+    REVOKE ALL PRIVILEGES ON FUNCTION erp_checkpoint_check_generation() FROM anon;
+  END IF;
+  IF EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'authenticated') THEN
+    REVOKE ALL PRIVILEGES ON TABLE erp_cloud_full_config, erp_checkpoint_cosmetic, erp_checkpoint_food, erp_checkpoint_apparel FROM authenticated;
+    REVOKE ALL PRIVILEGES ON FUNCTION erp_checkpoint_check_generation() FROM authenticated;
+  END IF;
 END;
 $$;
+
+CREATE OR REPLACE TRIGGER erp_checkpoint_generation BEFORE INSERT OR UPDATE ON erp_checkpoint_cosmetic
+  FOR EACH ROW EXECUTE FUNCTION erp_checkpoint_check_generation();
+CREATE OR REPLACE TRIGGER erp_checkpoint_generation BEFORE INSERT OR UPDATE ON erp_checkpoint_food
+  FOR EACH ROW EXECUTE FUNCTION erp_checkpoint_check_generation();
+CREATE OR REPLACE TRIGGER erp_checkpoint_generation BEFORE INSERT OR UPDATE ON erp_checkpoint_apparel
+  FOR EACH ROW EXECUTE FUNCTION erp_checkpoint_check_generation();
 
 -- Populate the secret only after default browser-role grants have been revoked.
 INSERT INTO erp_cloud_full_config (id, jwt_secret)
