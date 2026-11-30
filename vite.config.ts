@@ -13,7 +13,12 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
-export default defineConfig({
+export default defineConfig(({ mode }) => mode === 'cloud' ? {
+  root: './cloud',
+  publicDir: false,
+  plugins: [react()],
+  build: { outDir: '../dist-cloud', emptyOutDir: true }
+} : {
   plugins: [react()],
   server: {
     host: '127.0.0.1',
