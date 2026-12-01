@@ -6,11 +6,10 @@
 import { createHash } from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import { parseArgs, promisify } from 'node:util'
-import { gzip } from 'node:zlib'
+import { parseArgs } from 'node:util'
 
 const accounts = ['cosmetic', 'food', 'apparel']
-const compress = promisify(gzip)
+const chunkBytes = 384 * 1024
 const { values } = parseArgs({ options: { url: { type: 'string' }, 'data-dir': { type: 'string' }, keys: { type: 'string' } } })
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms))
 
@@ -41,11 +40,11 @@ async function main() {
     if (!info.isFile() || info.size > 64 * 1024 * 1024) throw new Error('账套快照格式或体积无效')
     const bytes = await fs.readFile(file)
     if (createHash('sha256').update(bytes).digest('hex') !== scoped.get(code)) throw new Error('账套快照与指定发布批次不符')
-    buffers.set(code, await compress(bytes, { level: 1 }))
+    buffers.set(code, bytes)
   }
   const headers = { 'X-ERP-Cloud-Access': keys.accessKey, 'X-ERP-Restore-Key': keys.restoreKey }
-  function request(route, options = {}) {
-    return fetch(`${origin}${route}`, { redirect: 'error', signal: AbortSignal.timeout(35_000), ...options })
+  function request(route, options = {}, timeoutMs = 35_000) {
+    return fetch(`${origin}${route}`, { redirect: 'error', signal: AbortSignal.timeout(timeoutMs), ...options })
   }
   async function receipt() {
     const response = await request('/__erp_migration_receipt', { headers })
@@ -65,9 +64,21 @@ async function main() {
     const setup = await request('/', { headers })
     if (!setup.ok || !(await setup.text()).includes('id="restore"')) throw new Error('目标站点尚未进入完整 ERP 迁移流程')
     for (const code of accounts) {
-      const result = await request(`/__erp_restore/${code}`, {
-        method: 'POST', headers: { ...headers, 'Content-Type': 'application/octet-stream' }, body: buffers.get(code)
-      })
+      const bytes = buffers.get(code)
+      const uploadHeaders = { ...headers, 'X-ERP-Restore-Nonce': scoped.get(code), 'X-ERP-Restore-Bytes': String(bytes.length) }
+      for (let offset = 0, part = 0; offset < bytes.length; offset += chunkBytes, part += 1) {
+        const block = await request(`/__erp_restore/${code}/${part}`, {
+          method: 'POST', headers: { ...uploadHeaders, 'Content-Type': 'application/octet-stream' }, body: bytes.subarray(offset, offset + chunkBytes)
+        })
+        if (!block.ok) {
+          await block.body?.cancel()
+          throw new Error(`账套迁入未确认（${code}，分块 ${part + 1}，HTTP ${block.status}）`)
+        }
+        const uploaded = await block.json()
+        if (!uploaded.success) throw new Error('站点未确认接收快照分块')
+        if (uploaded.alreadyRestored) break
+      }
+      const result = await request(`/__erp_restore/${code}/complete`, { method: 'POST', headers: uploadHeaders }, 55_000)
       if (!result.ok) {
         await result.body?.cancel()
         throw new Error(`账套迁入未确认（${code}，HTTP ${result.status}）`)

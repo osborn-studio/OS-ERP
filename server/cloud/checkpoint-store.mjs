@@ -21,7 +21,14 @@ const DEFAULT_PAYLOAD_BYTES = 8 * 1024 * 1024
 const MAX_PAYLOAD_BYTES = 16 * 1024 * 1024 // also enforced by checkpoint-schema.sql
 const MAX_SQLITE_BYTES = 64 * 1024 * 1024
 const MAX_GENERATION = 9223372036854775807n
+const CHUNK_BYTES = 256 * 1024
+const MAX_CHUNK_PAYLOAD_BYTES = 360_000 // also enforced by checkpoint-chunks-schema.sql
+const CHUNK_CONCURRENCY = 4
+const REMEMBERED_CHUNKS = 4_096
+const MANIFEST_FORMAT = 'erp-checkpoint-chunks-v1'
 const META_COLUMNS = 'id,account_set,generation,digest'
+const CHUNK_META_COLUMNS = 'digest,byte_length'
+const DIGEST = /^[a-f0-9]{64}$/
 const gzipAsync = promisify(gzip)
 const gunzipAsync = promisify(gunzip)
 
@@ -51,7 +58,7 @@ function validateMetadata(rows, accountSet) {
   if (!Array.isArray(rows) || rows.length > 1) throw contract()
   if (rows.length === 0) return null
   const row = rows[0]
-  if (!row || row.id !== 1 || row.account_set !== accountSet || typeof row.digest !== 'string' || !/^[a-f0-9]{64}$/.test(row.digest)) {
+  if (!row || row.id !== 1 || row.account_set !== accountSet || typeof row.digest !== 'string' || !DIGEST.test(row.digest)) {
     throw contract()
   }
   validateGeneration(row.generation, contract)
@@ -71,30 +78,73 @@ function digestOf(bytes) {
   return createHash('sha256').update(bytes).digest('hex')
 }
 
-async function encode(bytes, maxPayload) {
+function encode(bytes, maxPayload) {
   if (!(bytes instanceof Uint8Array)) throw invalid()
   if (bytes.byteLength > MAX_SQLITE_BYTES) throw limit()
   const buffer = Buffer.from(bytes)
   if (!sqliteImage(buffer)) throw invalid()
-  const compressed = await gzipAsync(buffer, { level: 1 })
-  const payload = compressed.toString('base64')
+  const chunks = []
+  const unique = new Map()
+  for (let start = 0; start < buffer.length; start += CHUNK_BYTES) {
+    const bytes = buffer.subarray(start, start + CHUNK_BYTES)
+    const digest = digestOf(bytes)
+    const reference = { digest, byte_length: bytes.length }
+    chunks.push(reference)
+    if (!unique.has(digest)) unique.set(digest, { reference, bytes })
+  }
+  const payload = Buffer.from(JSON.stringify({ format: MANIFEST_FORMAT, byte_length: buffer.length, chunks })).toString('base64')
   if (payload.length > maxPayload) throw limit()
-  return { digest: digestOf(buffer), payload }
+  return { digest: digestOf(buffer), payload, chunks: [...unique.values()] }
 }
 
-async function decode(row, maxPayload) {
-  const { payload } = row
+function decodeBase64(payload, maxPayload) {
   if (typeof payload !== 'string' || payload.length === 0 || payload.length > maxPayload || payload.length % 4 !== 0) throw corrupt()
-  const compressed = Buffer.from(payload, 'base64')
-  if (compressed.toString('base64') !== payload) throw corrupt()
-  let bytes
+  const bytes = Buffer.from(payload, 'base64')
+  if (bytes.toString('base64') !== payload) throw corrupt()
+  return bytes
+}
+
+async function decompress(payload, bytesLimit) {
   try {
-    bytes = await gunzipAsync(compressed, { maxOutputLength: MAX_SQLITE_BYTES })
+    return await gunzipAsync(payload, { maxOutputLength: bytesLimit })
   } catch {
     throw corrupt()
   }
-  if (!sqliteImage(bytes) || digestOf(bytes) !== row.digest) throw corrupt()
-  return { ...metadata(row), bytes }
+}
+
+function decodeManifest(bytes) {
+  let manifest
+  try { manifest = JSON.parse(bytes.toString('utf8')) } catch { throw corrupt() }
+  if (manifest?.format !== MANIFEST_FORMAT || !Number.isInteger(manifest.byte_length) ||
+      manifest.byte_length < 100 || manifest.byte_length > MAX_SQLITE_BYTES || !Array.isArray(manifest.chunks) ||
+      manifest.chunks.length !== Math.ceil(manifest.byte_length / CHUNK_BYTES)) throw corrupt()
+  for (const [index, chunk] of manifest.chunks.entries()) {
+    const length = Math.min(CHUNK_BYTES, manifest.byte_length - index * CHUNK_BYTES)
+    if (!chunk || typeof chunk.digest !== 'string' || !DIGEST.test(chunk.digest) || chunk.byte_length !== length) throw corrupt()
+  }
+  return manifest
+}
+
+function limitedConcurrency(maximum) {
+  let active = 0
+  const waiting = []
+  return async task => {
+    if (active < maximum) active += 1
+    else await new Promise(resolve => waiting.push(resolve))
+    try {
+      return await task()
+    } finally {
+      if (waiting.length) waiting.shift()()
+      else active -= 1
+    }
+  }
+}
+
+async function awaitChunks(operations) {
+  // Stop publishing on any failed chunk and wait for in-flight requests before returning.
+  const outcomes = await Promise.allSettled(operations)
+  const rejected = outcomes.find(outcome => outcome.status === 'rejected')
+  if (rejected) throw rejected.reason
 }
 
 async function readJson(response, maximumLength) {
@@ -128,6 +178,9 @@ export function createCheckpointStore({ env = process.env, fetcher = globalThis.
   const config = cloudStorageConfig(env)
   const maxPayload = positiveInteger(maxPayloadBytes ?? env.ERP_CLOUD_CHECKPOINT_MAX_BYTES ?? DEFAULT_PAYLOAD_BYTES, 1, MAX_PAYLOAD_BYTES)
   const timeout = positiveInteger(timeoutMs ?? env.ERP_CLOUD_CHECKPOINT_TIMEOUT_MS ?? 12_000, 1, 120_000)
+  const maxChunkPayload = Math.min(maxPayload, MAX_CHUNK_PAYLOAD_BYTES)
+  const doChunk = limitedConcurrency(CHUNK_CONCURRENCY)
+  const knownChunks = new Map()
 
   async function request(table, method, query, body, maximumLength = 2_048) {
     const url = new URL(`${config.base}/${table}`)
@@ -179,13 +232,81 @@ export function createCheckpointStore({ env = process.env, fetcher = globalThis.
     return metadata(await requestAccount(accountSet, 'GET'))
   }
 
+  function sameChunk(row, reference) {
+    return row?.digest === reference.digest && row.byte_length === reference.byte_length
+  }
+
+  function rememberChunk(key, reference) {
+    knownChunks.set(key, reference.byte_length)
+    if (knownChunks.size > REMEMBERED_CHUNKS) knownChunks.delete(knownChunks.keys().next().value)
+  }
+
+  async function readChunk(table, reference) {
+    const rows = await request(table, 'GET', { select: `${CHUNK_META_COLUMNS},payload`, digest: `eq.${reference.digest}` }, undefined, maxChunkPayload + 2_048)
+    if (!Array.isArray(rows) || rows.length > 1) throw contract()
+    if (!rows.length) return null
+    if (!sameChunk(rows[0], reference)) throw corrupt()
+    const compressed = decodeBase64(rows[0].payload, maxChunkPayload)
+    const bytes = await decompress(compressed, reference.byte_length)
+    if (bytes.length !== reference.byte_length || digestOf(bytes) !== reference.digest) throw corrupt()
+    rememberChunk(`${table}:${reference.digest}`, reference)
+    return bytes
+  }
+
+  async function writeChunk(table, { reference, bytes }) {
+    const key = `${table}:${reference.digest}`
+    if (knownChunks.get(key) === reference.byte_length) return
+    const payload = (await gzipAsync(bytes, { level: 1 })).toString('base64')
+    if (payload.length > maxChunkPayload) throw limit()
+    let failure
+    try {
+      const receipt = await request(table, 'POST', { select: CHUNK_META_COLUMNS }, { ...reference, payload })
+      if (Array.isArray(receipt) && receipt.length === 1 && sameChunk(receipt[0], reference)) {
+        rememberChunk(key, reference)
+        return
+      }
+      failure = contract()
+    } catch (error) {
+      failure = error
+    }
+    // A concurrent identical insert or a lost HTTP receipt can be recovered only
+    // by reading and verifying the immutable bytes addressed by this digest.
+    if (await readChunk(table, reference)) return
+    throw failure
+  }
+
+  async function decode(accountSet, row) {
+    const payload = decodeBase64(row.payload, maxPayload)
+    let bytes
+    if (payload[0] === 0x1f && payload[1] === 0x8b) {
+      // Checkpoints published before chunking are still valid recovery images.
+      bytes = await decompress(payload, MAX_SQLITE_BYTES)
+    } else {
+      const manifest = decodeManifest(payload)
+      const table = `${TABLES.get(accountSet)}_chunks`
+      bytes = Buffer.allocUnsafe(manifest.byte_length)
+      await awaitChunks(manifest.chunks.map((reference, index) => doChunk(async () => {
+        const chunk = await readChunk(table, reference)
+        if (!chunk) throw corrupt()
+        chunk.copy(bytes, index * CHUNK_BYTES)
+      })))
+    }
+    if (!sqliteImage(bytes) || digestOf(bytes) !== row.digest) throw corrupt()
+    return { ...metadata(row), bytes }
+  }
+
   async function write(accountSet, previous, sqliteBytes) {
     if (!TABLES.has(accountSet)) throw invalid()
     const initialize = previous === undefined
     const generation = initialize ? '1' : (validateGeneration(previous, invalid) + 1n).toString()
     validateGeneration(generation, invalid)
-    const { digest, payload } = await encode(sqliteBytes, maxPayload)
+    const { digest, payload, chunks } = encode(sqliteBytes, maxPayload)
     const matches = row => row?.generation === generation && row?.digest === digest
+    const initial = await head(accountSet)
+    if (matches(initial)) return initial
+    if (initialize ? initial !== null : initial?.generation !== previous) throw conflict()
+    const table = `${TABLES.get(accountSet)}_chunks`
+    await awaitChunks(chunks.map(chunk => doChunk(() => writeChunk(table, chunk))))
     let failure
     try {
       const receipt = await requestAccount(accountSet, initialize ? 'POST' : 'PATCH', {
@@ -218,7 +339,7 @@ export function createCheckpointStore({ env = process.env, fetcher = globalThis.
     },
     async read(accountSet) {
       const row = await requestAccount(accountSet, 'GET', { payload: true })
-      return row ? await decode(row, maxPayload) : null
+      return row ? await decode(accountSet, row) : null
     },
     initialize(accountSet, bytes) {
       return write(accountSet, undefined, bytes)

@@ -7,6 +7,7 @@
 import assert from 'node:assert/strict'
 import { createHash, randomBytes } from 'node:crypto'
 import test from 'node:test'
+import { gzipSync } from 'node:zlib'
 import Database from 'better-sqlite3'
 import { createCheckpointStore } from '../server/cloud/checkpoint-store.mjs'
 
@@ -16,22 +17,26 @@ const REST_ENV = {
   ERP_CLOUD_REST_SCHEMA: 'isolated_erp'
 }
 
-function sqliteSnapshot(amount) {
+function sqliteSnapshot(amount, blobBytes = 0) {
   const db = new Database(':memory:')
   try {
-    db.exec('CREATE TABLE ledger (amount integer NOT NULL)')
-    db.prepare('INSERT INTO ledger VALUES (?)').run(amount)
+    db.exec('CREATE TABLE ledger (amount integer NOT NULL, example blob)')
+    db.prepare('INSERT INTO ledger VALUES (?,?)').run(amount, blobBytes ? randomBytes(blobBytes) : null)
     return db.serialize()
   } finally {
     db.close()
   }
 }
 
-function backendFixture() {
+function backendFixture({ maxRequestBytes = Infinity } = {}) {
   const rows = new Map()
+  const chunkRows = new Map()
   const reads = []
+  const writes = []
   const secret = randomBytes(32).toString('hex')
   let loseNextReceipt = false
+  let failNextChunk = false
+  let loseNextChunkReceipt = false
   const fetcher = async (url, { method, headers, body, redirect, cache }) => {
     assert.equal(url.origin, 'http://127.0.0.1:54321')
     assert.equal(headers.Authorization, 'Bearer synthetic-backend-token')
@@ -41,13 +46,43 @@ function backendFixture() {
     const table = url.pathname.split('/').at(-1)
     const accountSet = table.replace(/^erp_checkpoint_/, '')
     const query = url.searchParams
+    const projected = row => Response.json(row ? [Object.fromEntries(query.get('select').split(',').map(key => [key, row[key]]))] : [])
     if (table === 'erp_cloud_full_config') {
       assert.equal(method, 'GET')
       assert.equal(query.get('select'), 'id,jwt_secret')
       return Response.json([{ id: 1, jwt_secret: secret }])
     }
+    if (body) {
+      writes.push({ table, length: Buffer.byteLength(body) })
+      if (Buffer.byteLength(body) > maxRequestBytes) return Response.json({}, { status: 413 })
+      assert.equal(headers['Content-Profile'], 'isolated_erp')
+      assert.equal(headers['Content-Type'], 'application/json')
+      assert.equal(headers.Prefer, 'return=representation')
+    }
+    if (accountSet.endsWith('_chunks')) {
+      assert.ok(['cosmetic_chunks', 'food_chunks', 'apparel_chunks'].includes(accountSet))
+      if (!chunkRows.has(table)) chunkRows.set(table, new Map())
+      const currentChunks = chunkRows.get(table)
+      if (method === 'GET') {
+        assert.equal(query.get('select'), 'digest,byte_length,payload')
+        reads.push({ table, select: query.get('select') })
+        return projected(currentChunks.get(query.get('digest')?.slice(3)))
+      }
+      assert.equal(method, 'POST')
+      const chunk = JSON.parse(body)
+      if (failNextChunk) {
+        failNextChunk = false
+        return Response.json({}, { status: 503 })
+      }
+      if (currentChunks.has(chunk.digest)) return Response.json({}, { status: 409 })
+      currentChunks.set(chunk.digest, chunk)
+      if (loseNextChunkReceipt) {
+        loseNextChunkReceipt = false
+        throw new Error('chunk delivery failed after commit')
+      }
+      return projected(chunk)
+    }
     assert.ok(['cosmetic', 'food', 'apparel'].includes(accountSet))
-    const projected = row => Response.json(row ? [Object.fromEntries(query.get('select').split(',').map(key => [key, row[key]]))] : [])
     const current = rows.get(table)
     if (method !== 'POST') {
       assert.equal(query.get('id'), 'eq.1')
@@ -57,9 +92,6 @@ function backendFixture() {
       reads.push({ table, select: query.get('select') })
       return projected(current)
     }
-    assert.equal(headers['Content-Profile'], 'isolated_erp')
-    assert.equal(headers['Content-Type'], 'application/json')
-    assert.equal(headers.Prefer, 'return=representation')
     const requested = JSON.parse(body)
     if (method === 'POST') {
       if (current) return Response.json({}, { status: 409 })
@@ -83,8 +115,10 @@ function backendFixture() {
     return projected(next)
   }
   return {
-    fetcher, reads, secret, rows,
-    loseNextReceipt() { loseNextReceipt = true }
+    fetcher, reads, writes, secret, rows, chunkRows,
+    loseNextReceipt() { loseNextReceipt = true },
+    failNextChunk() { failNextChunk = true },
+    loseNextChunkReceipt() { loseNextChunkReceipt = true }
   }
 }
 
@@ -149,4 +183,45 @@ test('corrupt bytes, mis-scoped metadata and transport bounds fail closed', asyn
   await assert.rejects(bounded.initialize('cosmetic', original), { code: 'CLOUD_CHECKPOINT_LIMIT' })
   assert.equal(await store.head('cosmetic'), null)
   await assert.rejects(store.initialize('food', Buffer.alloc(100)), { code: 'CLOUD_CHECKPOINT_INVALID_STATE' })
+})
+
+test('large checkpoint succeeds through a small HTTP request cap and resumes identical chunks', async () => {
+  const maxRequestBytes = 400_000
+  const backend = backendFixture({ maxRequestBytes })
+  const image = sqliteSnapshot(20, 1_350_000)
+  assert.ok(gzipSync(image, { level: 1 }).toString('base64').length > maxRequestBytes)
+  const store = createCheckpointStore({ env: REST_ENV, fetcher: backend.fetcher })
+  backend.failNextChunk()
+  await assert.rejects(store.initialize('cosmetic', image), { code: 'CLOUD_CHECKPOINT_UNAVAILABLE' })
+  assert.equal(await store.head('cosmetic'), null)
+  const stored = backend.chunkRows.get('erp_checkpoint_cosmetic_chunks').size
+  assert.ok(stored > 1)
+  assert.equal(backend.writes.some(write => write.table === 'erp_checkpoint_cosmetic'), false)
+  backend.loseNextChunkReceipt()
+  const restart = createCheckpointStore({ env: REST_ENV, fetcher: backend.fetcher })
+  await restart.initialize('cosmetic', image)
+  assert.ok(backend.chunkRows.get('erp_checkpoint_cosmetic_chunks').size > stored)
+  assert.ok(backend.writes.every(write => write.length <= maxRequestBytes))
+  assert.deepEqual((await restart.read('cosmetic')).bytes, image)
+  const chunkWrites = backend.writes.filter(write => write.table.endsWith('_chunks')).length
+  await restart.compareAndSwap('cosmetic', '1', image)
+  assert.equal(backend.writes.filter(write => write.table.endsWith('_chunks')).length, chunkWrites)
+  const chunks = backend.chunkRows.get('erp_checkpoint_cosmetic_chunks')
+  const first = chunks.values().next().value
+  chunks.delete(first.digest)
+  await assert.rejects(restart.read('cosmetic'), { code: 'CLOUD_CHECKPOINT_CORRUPT' })
+})
+
+test('whole gzip images written by older versions remain readable after chunk storage is deployed', async () => {
+  const backend = backendFixture()
+  const image = sqliteSnapshot(30, 400_000)
+  backend.rows.set('erp_checkpoint_food', {
+    id: 1, account_set: 'food', generation: '1', digest: createHash('sha256').update(image).digest('hex'),
+    payload: gzipSync(image, { level: 1 }).toString('base64')
+  })
+  const store = createCheckpointStore({ env: REST_ENV, fetcher: backend.fetcher })
+  assert.deepEqual((await store.read('food')).bytes, image)
+  assert.equal((await store.compareAndSwap('food', '1', image)).generation, '2')
+  assert.deepEqual((await store.read('food')).bytes, image)
+  assert.equal(JSON.parse(Buffer.from(backend.rows.get('erp_checkpoint_food').payload, 'base64')).format, 'erp-checkpoint-chunks-v1')
 })
