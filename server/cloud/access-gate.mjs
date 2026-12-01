@@ -22,7 +22,7 @@ export function matchesCloudVerifier(key, verifier) {
 
 export function createAccessGate({ verifier, secret, secureCookies = true }) {
   if (!hasCloudVerifier(verifier)) throw new Error('Private site access verifier is required')
-  const mac = expires => createHmac('sha256', secret).update(`os-erp-private-access:${expires}`).digest('hex')
+  const mac = expires => createHmac('sha256', secret).update(`os-erp-private-access:${verifier}:${expires}`).digest('hex')
   function validCookie(req) {
     const parts = String(req.headers.cookie || '').match(/(?:^|;\s*)erp_cloud_access=(\d{10})\.([a-f0-9]{64})(?:;|$)/)
     if (!parts) return false

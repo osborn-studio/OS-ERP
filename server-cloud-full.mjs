@@ -25,7 +25,9 @@ async function deploymentConfig() {
     throw new Error('Two independent private cloud verifiers are required')
   }
   const expectedDigests = process.env.ERP_CLOUD_EXPECTED_DIGESTS ? JSON.parse(process.env.ERP_CLOUD_EXPECTED_DIGESTS) : packaged.expectedDigests
-  return { host, port, loopback, accessVerifier, restoreVerifier, expectedDigests, buildSha: packaged.buildSha }
+  // 托管进程可能通过 loopback 接收代理请求。打包配置的站点始终按 HTTPS 发 Cookie。
+  const secureCookies = Boolean(packaged.buildSha) || !loopback
+  return { host, port, secureCookies, accessVerifier, restoreVerifier, expectedDigests, buildSha: packaged.buildSha }
 }
 
 async function loadSnapshots(store) {
@@ -37,7 +39,7 @@ async function start() {
   if (!(await fs.stat(new URL('./dist/index.html', import.meta.url))).isFile()) throw new Error('Complete ERP React build required')
   const store = createCheckpointStore()
   const secret = await store.runtimeSecret()
-  const accessGate = createAccessGate({ verifier: config.accessVerifier, secret, secureCookies: !config.loopback })
+  const accessGate = createAccessGate({ verifier: config.accessVerifier, secret, secureCookies: config.secureCookies })
   const mode = 'demo'
   const snapshots = await loadSnapshots(store)
   const missing = new Set(checkpointAccounts.filter(code => snapshots[code] === null))
@@ -48,7 +50,7 @@ async function start() {
     process.env.GML_RUNTIME_MODE = mode
     process.env.GML_DATA_DIR = await fs.mkdtemp(path.join(os.tmpdir(), 'erp-cloud-scratch-'))
     process.env.GML_JWT_SECRET = secret
-    if (!config.loopback) process.env.GML_COOKIE_SECURE = 'always'
+    if (config.secureCookies) process.env.GML_COOKIE_SECURE = 'always'
     if (config.buildSha) process.env.GML_BUILD_SHA = config.buildSha
     const { installCheckpointDatabases } = await import('./server/db/index.js')
     const { jwtSecretPosture } = await import('./server/middleware/auth.js')
