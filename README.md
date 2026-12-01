@@ -8,6 +8,8 @@ Goal: single-enterprise deployment with dependable purchasing, inventory, sales,
 
 当前开发步骤和测试命令见 [开发与验证](docs/implementation/development.md)，运行模式决定见 [ADR-0001](docs/implementation/ADR-0001-runtime-isolation.md)。下方保留的是上游历史说明；旧安装器并未获得 OS ERP 生产验收。
 
+云端先行版使用 React、单个 Node.js 22 进程以及 PostgreSQL 兼容 REST/Broker，目前开放双账套登录和采购对账快照查询。连接配置、发布及全系统迁移顺序见 [云端迁移说明](docs/implementation/ERP-cloud.md)。
+
 ## 当前界面开发预览：0.3.0-alpha.1
 
 本轮从 `0.2.0-alpha.1` 更新为 `0.3.0-alpha.1`，以已落地的天意 HR、伴圆 CRM 为参照，统一蓝白灰主题、总部 81 条页面路径的应用框架、功能查找、工作范围、页头、表格、表单与操作反馈。门店 POS 和商城保留专用流程。详见 [统一界面与操作指引](docs/本地交付/08_统一界面与操作指引.md)、[体验规范](docs/design/suite-experience.md) 和 [覆盖地图](docs/design/suite-experience-coverage.md)。

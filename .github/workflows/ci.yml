@@ -94,6 +94,10 @@ jobs:
         run: npx tsc --noEmit
       - name: Vite build
         run: npm run build
+      - name: Build cloud preview and prepare its publish directory
+        run: |
+          npm run build:cloud
+          npm run cloud:package -- --out "$RUNNER_TEMP/os-erp-cloud-preview"
       # AH1: tests/slow/ (files over 60 s) is NOT part of this glob; the slow-tests job runs it in parallel (see docs/implementation/testing.md).
       - name: Focused tests (tests/*.test.mjs)
         run: |

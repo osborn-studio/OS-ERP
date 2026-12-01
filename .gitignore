@@ -1,5 +1,7 @@
 node_modules
 dist/
+dist-cloud/
+.qw-pages/
 data/*.db
 data/*.db-journal
 data/*.db-wal

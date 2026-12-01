@@ -134,6 +134,17 @@ export function normalizeIndustry(industry) {
 // 这样 getDb() 保持无参调用，所有既有路由无需改动即可自动落到对应行业的库。
 const als = new AsyncLocalStorage()
 const pools = new Map()
+let checkpointDatabases
+
+/** 由完整云端入口在现有业务应用启动前一次性安装。 */
+export function installCheckpointDatabases(provider) {
+  if (checkpointDatabases || pools.size) throw new Error('Database provider must be installed before opening any account set')
+  checkpointDatabases = provider
+}
+
+export function activeCheckpointDatabases() {
+  return checkpointDatabases
+}
 
 export function runWithIndustry(industry, fn) {
   return als.run({ industry: normalizeIndustry(industry) }, fn)
@@ -235,6 +246,7 @@ export function getDbFor(industry) {
     throw Object.assign(new Error('Changing GML_DATA_DIR after database module import is forbidden'), { code: 'DATA_DIRECTORY_CHANGED' })
   }
   const code = normalizeIndustry(industry)
+  if (checkpointDatabases) return checkpointDatabases.connection(code)
   if (pools.has(code)) {
     const db = pools.get(code)
     assertDatabaseMode(db, mode)
